@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Old+Standard+TT:wght@700&display=swap">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=202612252025">
+<link rel="stylesheet" href="styles.css?v=202612252034">
 </head>
 <body>
 <header>
@@ -53,7 +53,7 @@
       <p>Проєкт «Saving steppe biodiversity in cultural heritage sites (old cemeteries): a citizen science tool for mapping in Ukraine» здійснюється за підтримки Європейського Союзу в рамках Стипендіальної програми для лідерів громадянського суспільства країн Східного партнерства. Матеріал відображає позицію автора і не обов’язково відображає позицію Європейського Союзу.</p>
       <h2>Дані та обмеження</h2>
       <p id="meta"></p>
-      <p>iNaturalist взято напряму, тому його копію в GBIF вилучено. Флористичні списки GBIF мають одну координату на весь цвинтар, на мапі це квадрат із кількістю видів. З інших наборів GBIF узято записи в межах цвинтаря з точністю до 100 м. ДНК ґрунтових грибів вимкнено за замовчуванням, бо проби є лише з двох цвинтарів. Контури з API iNaturalist спрощені, тому кожен запис прив’язано до найближчого цвинтаря. Кількість видів залежить від зусиль спостерігачів і не є повною інвентаризацією. Підвиди зведено до видів.</p>
+      <p>iNaturalist взято напряму, тому його копію в GBIF вилучено. Флористичні списки GBIF мають одну координату на весь цвинтар, на мапі це квадрат із кількістю видів. З інших наборів GBIF узято записи в межах цвинтаря з точністю до 100 м. ДНК ґрунтових грибів вимкнено за замовчуванням, бо проби є лише з двох цвинтарів. Контури цвинтарів уточнено за <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (© учасники, ODbL), площами з дисертації та супутниковими знімками. Кожен запис прив’язано до найближчого цвинтаря. Кількість видів залежить від зусиль спостерігачів і не є повною інвентаризацією. Підвиди зведено до видів.</p>
       <p>Статуси рослин (Червона книга, Резолюція 6 Бернської конвенції, регіональні переліки, інвазійність, трансформери, походження), угруповання Зеленої книги та описи цвинтарів: таблиці дисертаційного дослідження Надії Скобель. Регіональний статус діє лише в межах своєї області. Червону книгу для інших груп узято з переліків <a href="https://doi.org/10.48580/ddg4t">рослин і грибів</a> та <a href="https://doi.org/10.48580/d4ft2">тварин</a> (Prylutskyi та ін., CC0). Частина охоронюваних рослин на цвинтарях може бути висаджена.</p>
       <h2>Набори даних GBIF</h2><ul id="sets"></ul>
       <h2>Тематичні шари</h2>
@@ -61,7 +61,7 @@
       <li>Біоми: <a href="https://doi.org/10.3897/VCS.99167">Loidi, Navarro-Sánchez &amp; Vynokurov (2023)</a>, CC BY 4.0.</li>
       <li>Фітогеографічні райони за «Флорою грибів України» (Гелюта 1989): <a href="https://doi.org/10.5281/zenodo.14453297">векторна версія</a>, CC BY 4.0.</li>
       <li>Смарагдова мережа: Рада Європи / EEA, через <a href="https://emodnet.ec.europa.eu/en/human-activities">EMODnet</a>, CC BY 4.0. Поки що лише приморські території, повний набір буде додано пізніше.</li>
-      <li>Природно-заповідний фонд: © учасники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, ODbL. Перелік неповний і не є офіційним кадастром. Відстані орієнтовні, бо контури цвинтарів спрощені.</li>
+      <li>Природно-заповідний фонд: © учасники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, ODbL. Перелік неповний і не є офіційним кадастром. Відстані орієнтовні.</li>
       <li>Висоти: Tilezen Joerd (SRTM, GMTED2010, ETOPO1).</li></ul>
       <p>Базова мапа: Natural Earth. Мапа: Leaflet. Фото належать їхнім авторам, ліцензію вказано біля кожного.</p>
     </section>
@@ -75,11 +75,11 @@
   </div>
 </main>
 <script src="vendor/leaflet.js"></script>
-<script src="data/base.js?v=202612252025"></script>
-<script src="data/data.js?v=202612252025"></script>
-<script src="data/layers.js?v=202612252025"></script>
-<script src="data/protected.js?v=202612252025"></script>
-<script src="data/bohn.js?v=202612252025"></script>
-<script src="app.js?v=202612252025"></script>
+<script src="data/base.js?v=202612252034"></script>
+<script src="data/data.js?v=202612252034"></script>
+<script src="data/layers.js?v=202612252034"></script>
+<script src="data/protected.js?v=202612252034"></script>
+<script src="data/bohn.js?v=202612252034"></script>
+<script src="app.js?v=202612252034"></script>
 </body>
 </html>
