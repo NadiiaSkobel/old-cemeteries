@@ -200,7 +200,6 @@ function site(s) {
   const list = k => [...spSet(F2.filter(o => o.c == s.i && is(o, k)))].sort().map(n => `<button class="lnk" data-s="${esc(n)}">${esc(n)}</button>`).join(', ');
   const rows = [['Засновано', i.year], ['Площа', i.area_ha && i.area_ha + ' га'], ['Розташування', { village: 'село', city: 'місто' }[i.type]], ['Є курган', yes(i.kurgan)], ['Висота', i.elev_m && i.elev_m + ' м'], ['На схилі', yes(i.slope)], ['Степ у радіусі 1 км', i.steppe1km_ha && i.steppe1km_ha + ' га'],
     ['Діючі поховання', yes(i.active)], ['Догляд', five(i.care)], ['Косіння', five(i.mowing)], ['Вирубування чагарників', five(i.shrubcut)], ['Заліснення', five(i.trees)], ['Засмічення', five(i.litter)], ['Перепоховання', five(i.reburials)], ['Випас', yes(i.grazing)], ['Пожежі', yes(i.burning)],
-    ...((LY.site || {})[s.c.id] ? (([v, n, b, f]) => [['Природна рослинність', v + ' (Bohn et al.)'], ['Біом', b], ['Фітогеографічний район', f]])(LY.site[s.c.id]) : []),
     ...(((window.PROTECTED || {}).site || {})[s.c.id] || []).map((v, k) => [['ПЗФ', 'Смарагдова мережа'][k], v]),
     ['Ґрунт', i.soil], ['Гумус', i.humus && i.humus + ' %'], ['pH', i.ph]].filter(r => r[1]);
   const idx = [['IS', 'синантропізації'], ['IAp', 'апофітизації'], ['IAn', 'антропофітизації'], ['IArch', 'археофітизації'], ['IKen', 'кенофітизації'], ['IM', 'модернізації']].filter(r => i[r[0]] !== undefined);
