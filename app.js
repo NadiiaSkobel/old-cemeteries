@@ -312,6 +312,7 @@ document.addEventListener('click', e => {
 });
 const recolour = () => { for (const k of ['iris', 'rb', 'rg', 'al', 'tr', 'bg', 'ink']) C[k] = css('--' + k); };
 const fromHash = () => { const i = D.cem.findIndex(c => c.id == location.hash.slice(1)); if (i >= 0 && i != S.cem) pick(i); };
+$('full').hidden = !(self !== top && !window.claude); // посилання лише тоді, коли портал вбудовано в інший сайт
 const start = saved => {
   Object.assign(S, saved || {}); $('s-q').value = S.text; recolour(); home(); render(); setBase(S.base); if (S.th) theme(S.th);
   map.on('zoomend', onZoom); if (S.cem >= 0) zoomTo(S.cem); fromHash(); addEventListener('hashchange', fromHash);
