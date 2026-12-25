@@ -11,14 +11,25 @@ const REUSE = l => l && !/nd/.test(l);
 
 // Записи як об'єкти
 const O = D.obs.map(([id, t, lat, lon, d, u, c, q, cap, lic, pic, plic, acc, src, qty, ev]) => ({ id, t: D.taxa[t] || null, lat, lon, d, m: d.includes('/') && d.slice(0, 7) != d.split('/')[1].slice(0, 7) ? 0 : +d.slice(5, 7), y: +d.slice(0, 4), y9: +(d.split('/')[1] || d).slice(0, 4), u, c, q, cap, lic, pic, plic, acc, set: src ? D.sets[src - 1] : null, k: src ? D.sets[src - 1].k : 'inat', src, qty, ev, grp: src ? src + '|' + c : '' }));
+// Статуси: регіональний перелік діє лише у своїй області
+const OBL = { Д: 'Дніпропетровська', Х: 'Херсонська', М: 'Миколаївська', О: 'Одеська' };
+const ISA = {
+  rb: o => o.t.rb, be: o => o.t.be, rg: o => (o.t.rg || '').includes(D.cem[o.c].oblast[0]),
+  pr: o => o.t.rb || o.t.be || ISA.rg(o), iv: o => o.t.iv, tr: o => o.t.tr, al: o => o.t.al, hs: o => o.t.hs
+};
+const is = (o, k) => !!(o.t && ISA[k](o));
+const STN = { pr: 'Охоронювані', rb: 'Червона книга України', be: 'Бернська конвенція', rg: 'Регіональний перелік', iv: 'Інвазійні', tr: 'Трансформери', al: 'Чужорідні', hs: 'Спеціалісти оселищ' };
+const tags = (t, c) => [t.rb && ['rb', 'Червона книга України'], t.be && ['rb', 'Бернська конвенція'],
+  t.rg && (c == null ? ['rg', 'Регіональні переліки: ' + [...t.rg].map(x => OBL[x]).join(', ')] : t.rg.includes(D.cem[c].oblast[0]) && ['rg', D.cem[c].oblast + ' обл.: регіональний перелік']),
+  t.tr && ['tr', 'Трансформер'], t.iv && ['iv', t.iv == 1 ? 'Інвазійний' : 'Інвазійний, категорія 2'], t.ar && ['', t.ar]].filter(Boolean).map(([k, n]) => `<span class="tag ${k}">${esc(n)}</span>`).join('');
 const KEYS = { obl: '', g: '', st: '', y1: '', y2: '', q: '', u: '', w: false };
-const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', ...KEYS };
+const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', met: 'sp', ...KEYS };
 let F = O;
 
 const pass = (o, skip) =>
   (skip == 'cem' || S.cem < 0 || o.c == S.cem) && (!S.sp || o.t && (o.t.sp || o.t.n) == S.sp) &&
   (!S.obl || D.cem[o.c].oblast == S.obl) && (!S.g || o.t && o.t.g == S.g) &&
-  (!S.st || o.t && o.t[S.st]) && (skip == 'm' || !S.months.length || S.months.includes(o.m)) &&
+  (!S.st || is(o, S.st)) && (skip == 'm' || !S.months.length || S.months.includes(o.m)) &&
   (S.src.includes(o.k)) && (!S.grp || o.grp == S.grp) && (!S.y1 || o.y9 >= +S.y1) && (!S.y2 || o.y && o.y <= +S.y2) &&
   (S.q === '' || o.q == +S.q) && (S.u === '' || o.u == +S.u) && (!S.w || !o.cap);
 const spSet = a => new Set(a.map(o => o.t && o.t.sp).filter(Boolean));
@@ -64,22 +75,29 @@ probe.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/
 
 const shapes = L.layerGroup().addTo(map), dots = L.layerGroup().addTo(map);
 let C = {};
-const colour = o => o.t && o.t.rb ? C.rb : o.t && o.t.al ? C.al : C.iris;
-const stats = () => D.cem.map((c, i) => { const a = F2.filter(o => o.c == i); return { i, c, n: a.length, sp: spSet(a).size, pho: spSet(a.filter(o => !o.src)).size, rb: new Set(a.filter(o => o.t && o.t.rb).map(o => o.t.sp)).size }; });
+const colour = o => is(o, 'rb') ? C.rb : is(o, 'pr') ? C.rg : is(o, 'tr') ? C.tr : is(o, 'iv') ? C.al : C.iris;
+// Показники для списку цвинтарів і кіл на мапі
+const MET = {
+  sp: ['Усі види', s => s.sp, 'iris'], pr: ['Охоронювані види', s => s.pr, 'rg'], rb: ['Види Червоної книги', s => s.rb, 'rb'], hs: ['Спеціалісти оселищ', s => s.hs, 'iris'],
+  iv: ['Інвазійні види', s => s.iv, 'al'], tr: ['Види-трансформери', s => s.tr, 'tr'], al: ['Чужорідні види', s => s.al, 'al'],
+  ha: ['Площа, га', s => +s.c.i.area_ha || 0, 'iris'], age: ['Рік заснування', s => new Date().getFullYear() - (+s.c.i.year || 9999), 'iris']
+};
+const mv = s => Math.max(0, MET[S.met][1](s)), mt = s => S.met == 'age' ? s.c.i.year || '' : S.met == 'ha' ? s.c.i.area_ha + ' га' : s.n ? mv(s) : '';
+const stats = () => D.cem.map((c, i) => { const a = F2.filter(o => o.c == i); return { i, c, n: a.length, sp: spSet(a).size, pho: spSet(a.filter(o => !o.src)).size, ...Object.fromEntries(Object.keys(ISA).map(k => [k, spSet(a.filter(o => is(o, k))).size])) }; });
 let F2 = O, ST = [];
 
 const link = o => (o.src ? 'https://www.gbif.org/occurrence/' : 'https://www.inaturalist.org/observations/') + o.id;
 function popGroup(a) { // список GBIF: багато видів в одній координаті
-  const o = a[0], el = document.createElement('div'), ev = [...new Set(a.map(x => x.ev))].filter(Boolean), ds = [...new Set(a.map(x => x.d))].filter(Boolean).sort(), rb = [...spSet(a.filter(x => x.t && x.t.rb))];
+  const o = a[0], el = document.createElement('div'), ev = [...new Set(a.map(x => x.ev))].filter(Boolean), ds = [...new Set(a.map(x => x.d))].filter(Boolean).sort(), rb = [...spSet(a.filter(x => is(x, 'pr')))], iv = [...spSet(a.filter(x => is(x, 'iv')))];
   el.innerHTML = `<p><b>${esc(D.cem[o.c].name)}</b></p><p>${pl(spSet(a).size, 'вид', 'види', 'видів')}, ${esc(ds.map(day).slice(0, 3).join('; '))}</p>${ev.length ? `<p class="hint">Ділянки: ${esc(ev.join(', '))}</p>` : ''}<p></p><p>${esc(D.users[o.u][1])}</p>
-    ${rb.length ? `<p class="rbt">Червона книга: ${esc(rb.join(', '))}</p>` : ''}<p class="hint">${esc(o.set.t)}</p><p><a href="https://doi.org/${esc(o.set.doi)}">Набір на GBIF</a></p><button class="big" data-g="${esc(o.grp)}">Показати ці види</button>`;
+    ${rb.length ? `<p><span class="tag rg">Охоронювані: ${rb.length}</span> ${esc(rb.join(', '))}</p>` : ''}${iv.length ? `<p><span class="tag iv">Інвазійні: ${iv.length}</span> ${esc(iv.join(', '))}</p>` : ''}<p class="hint">${esc(o.set.t)}</p><p><a href="https://doi.org/${esc(o.set.doi)}">Набір на GBIF</a></p><button class="big" data-g="${esc(o.grp)}">Показати ці види</button>`;
   return el;
 }
 function popup(o) {
   const t = o.t, k = t ? t.th : -1, th = k >= 0 ? `<div class="th" style="background-position:${-(k % 24) * 75}px ${-Math.floor(k / 24) * 75}px"></div><p class="hint">Фото виду: ${esc(t.tc)}</p>` : '';
   const el = document.createElement('div');
   el.innerHTML = `<div class="pic">${th}</div><p><em><b>${esc(t ? t.n : 'Не визначено')}</b></em></p>${t && t.uk ? `<p>${esc(t.uk)}</p>` : ''}
-    ${t && t.rb ? '<p class="rbt">Червона книга України</p>' : ''}<p>${esc([t && t.f, D.cem[o.c].name].filter(Boolean).join(' · '))}</p>
+    ${t ? '<p>' + tags(t, o.c) + '</p>' : ''}<p>${esc([t && t.f, D.cem[o.c].name].filter(Boolean).join(' · '))}</p>
     <p>${esc([day(o.d), D.users[o.u][1]].filter(Boolean).join(', '))}</p><p class="hint">${o.src ? esc(o.set.t) : Q[o.q]}${o.qty ? ', бал рясності ' + esc(o.qty) : ''}${o.cap ? ', культивована' : ''}${o.acc ? ', точність ' + o.acc + ' м' : ''}</p>
     <a href="${link(o)}">Відкрити в ${o.src ? 'GBIF' : 'iNaturalist'}</a>`;
   if (o.pic) { // власне фото спостереження, якщо зовнішні зображення доступні
@@ -93,26 +111,28 @@ const POP = { minWidth: 220, autoPanPaddingTopLeft: [10, 20], autoPanPaddingBott
 
 function drawMap() {
   shapes.clearLayers(); dots.clearLayers();
-  const z = map.getZoom(), close = near(), mx = Math.max(1, ...ST.map(s => s.sp));
+  const z = map.getZoom(), close = near(), mx = Math.max(.01, ...ST.map(mv));
   for (const s of ST) {
     if (S.obl && s.c.oblast != S.obl) continue;
-    const ll = s.c.ring.map(p => [p[1], p[0]]), tip = `${esc(s.c.name)}: ${pl(s.sp, 'вид', 'види', 'видів')}`;
+    const ll = s.c.ring.map(p => [p[1], p[0]]), tip = `${esc(s.c.name)}: ${S.met == 'sp' ? pl(s.sp, 'вид', 'види', 'видів') : MET[S.met][0].toLowerCase() + ' ' + (mt(s) || 0)}`;
     if (close) L.polygon(ll, { renderer: cv, color: online && S.base != 'map' ? '#fff' : C.ink, weight: 2, fillColor: C.iris, fillOpacity: .08 }).bindTooltip(tip, { sticky: true }).addTo(shapes);
     else {
-      const m = L.circleMarker([s.c.lat, s.c.lon], { renderer: cv, radius: s.n ? 4 + 13 * Math.sqrt(s.sp / mx) : 4, color: s.n ? C.bg : C.iris, weight: s.i == S.cem ? 4 : 1.5, fillColor: s.rb ? C.rb : C.iris, fillOpacity: s.n ? .85 : 0 });
+      const m = L.circleMarker([s.c.lat, s.c.lon], { renderer: cv, radius: 3 + 14 * Math.sqrt(mv(s) / mx), color: mv(s) ? C.bg : C[MET[S.met][2]], weight: s.i == S.cem ? 4 : 1.5, fillColor: C[MET[S.met][2]], fillOpacity: mv(s) ? .85 : 0 });
       m.bindTooltip(z >= 10 ? esc(s.c.name) : tip, { permanent: z >= 10, direction: 'right', offset: [8, 0] }).on('click', () => pick(s.i)).addTo(shapes);
     }
   }
   if (close) {
     const gr = new Map(); F.forEach(o => o.src && gr.set(o.grp, [...(gr.get(o.grp) || []), o]));
     const av = (a, k) => a.reduce((s, o) => s + o[k], 0) / a.length, nth = {}; // один квадрат на набір; квадрати одного цвинтаря стоять поруч
-    for (const a of [...gr.values()].sort((x, y) => y.length - x.length)) L.marker([av(a, 'lat'), av(a, 'lon')], { title: a[0].set.t, icon: L.divIcon({ className: 'lst ' + a[0].k, html: '<b>' + (spSet(a).size || a.length) + '</b>', iconSize: [36, 26], iconAnchor: [18, 13 - 30 * (nth[a[0].c] = (nth[a[0].c] ?? -1) + 1)] }) }).bindPopup(() => popGroup(a), { ...POP, minWidth: 240, maxWidth: 260 }).addTo(dots);
+    for (const a of [...gr.values()].sort((x, y) => y.length - x.length)) L.marker([av(a, 'lat'), av(a, 'lon')], { title: a[0].set.t, icon: L.divIcon({ className: 'lst ' + a[0].k, html: '<b>' + (spSet(a).size || a.length) + '</b>', iconSize: [36, 26], iconAnchor: [18, 13 - 30 * (nth[a[0].c] = (nth[a[0].c] ?? -1) + 1)] }) }).bindPopup(() => popGroup(a), { ...POP, minWidth: 260, maxWidth: 280, maxHeight: 330 }).addTo(dots);
   }
-  if (close) for (const o of F.filter(o => !o.src).sort((a, b) => (a.t ? a.t.rb : 0) - (b.t ? b.t.rb : 0)))
-    L.circleMarker([o.lat, o.lon], { renderer: cv, radius: o.t && o.t.rb ? 7 : 5.5, color: C.bg, weight: 1.2, fillColor: colour(o), fillOpacity: .95 }).bindPopup(() => popup(o), POP).addTo(dots);
-  $('leg').innerHTML = close
-    ? `<div><i style="background:var(--iris)"></i>Знахідка iNaturalist</div><div><i style="background:var(--rb)"></i>Червона книга України</div><div><i style="background:var(--al)"></i>Чужорідний вид</div><div><i class="sq"></i>Список GBIF, кількість видів</div>`
-    : `<div><i style="background:var(--iris)"></i>Цвинтар</div><div><i style="background:var(--rb)"></i>Є види Червоної книги</div>${ST.some(s => !s.n) ? '<div><i style="border:2px solid var(--iris)"></i>Немає записів</div>' : ''}<span class="hint">Розмір: кількість видів</span>`;
+  if (close) for (const o of F.filter(o => !o.src).sort((a, b) => is(a, 'pr') - is(b, 'pr') || is(a, 'iv') - is(b, 'iv')))
+    L.circleMarker([o.lat, o.lon], { renderer: cv, radius: is(o, 'pr') || is(o, 'iv') ? 7 : 5.5, color: C.bg, weight: 1.2, fillColor: colour(o), fillOpacity: .95 }).bindPopup(() => popup(o), POP).addTo(dots);
+  const dot = (v, n) => `<div><i style="background:var(--${v})"></i>${n}</div>`;
+  const lg = close
+    ? dot('iris', 'Знахідка iNaturalist') + dot('rb', 'Червона книга України') + dot('rg', 'Інший охоронюваний') + dot('al', 'Інвазійний') + dot('tr', 'Трансформер') + '<div><i class="sq"></i>Список GBIF, кількість видів</div>'
+    : dot(MET[S.met][2], MET[S.met][0]) + `<span class="hint">Більше коло: ${S.met == 'age' ? 'старіший цвинтар' : S.met == 'ha' ? 'більша площа' : 'більше видів'}</span>`;
+  const was = $('leg').firstElementChild; $('leg').innerHTML = `<details${(was ? was.open : innerWidth > 860) ? ' open' : ''}><summary>Легенда</summary>${lg}</details>`;
 }
 let wasNear;
 function onZoom() {
@@ -128,7 +148,23 @@ function pick(i) {
   S.cem = S.cem == i ? -1 : i; S.n = 60; S.grp = '';
   history.replaceState(null, '', S.cem < 0 ? location.pathname + location.search : '#' + D.cem[i].id);
   if (S.cem < 0) home(); else zoomTo(i);
-  render();
+  render(); document.querySelector('aside').scrollTop = 0;
+}
+
+// ---------- Паспорт цвинтаря ----------
+const five = v => v === undefined ? '' : +v ? v + ' з 5' : 'немає';
+function site(s) {
+  const i = s.c.i || {}, yes = v => v === undefined ? '' : +v ? 'так' : 'ні';
+  const list = k => [...spSet(F2.filter(o => o.c == s.i && is(o, k)))].sort().map(n => `<button class="lnk" data-s="${esc(n)}">${esc(n)}</button>`).join(', ');
+  const rows = [['Засновано', i.year], ['Площа', i.area_ha && i.area_ha + ' га'], ['Розташування', { village: 'село', city: 'місто' }[i.type]], ['Є курган', yes(i.kurgan)], ['На схилі', yes(i.slope)], ['Степ у радіусі 1 км', i.steppe1km_ha && i.steppe1km_ha + ' га'],
+    ['Діючі поховання', yes(i.active)], ['Догляд', five(i.care)], ['Косіння', five(i.mowing)], ['Вирубування чагарників', five(i.shrubcut)], ['Заліснення', five(i.trees)], ['Засмічення', five(i.litter)], ['Перепоховання', five(i.reburials)], ['Випас', yes(i.grazing)], ['Пожежі', yes(i.burning)],
+    ['Ґрунт', i.soil], ['Гумус', i.humus && i.humus + ' %'], ['pH', i.ph]].filter(r => r[1]);
+  const idx = [['IS', 'синантропізації'], ['IAp', 'апофітизації'], ['IAn', 'антропофітизації'], ['IArch', 'археофітизації'], ['IKen', 'кенофітизації'], ['IM', 'модернізації']].filter(r => i[r[0]] !== undefined);
+  const sec = (k, v, n) => { const l = list(k); return l ? `<h3><span class="tag ${v}">${n}: ${s[k]}</span></h3><p class="sps">${l}</p>` : ''; };
+  return `<h2>${esc(s.c.name)}</h2>${sec('pr', 'rg', 'Охоронювані види')}${sec('iv', 'iv', 'Інвазійні види')}${sec('tr', 'tr', 'З них трансформери')}
+    ${i.communities ? `<h3>Угруповання Зеленої книги</h3><ul>${i.communities.split('; ').map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <h3>Опис</h3><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>
+    ${idx.length ? `<h3>Індекси антропогенних змін флори, %</h3><div class="idx">${idx.map(([k, n]) => `<span>${n}</span><span class="bar"><i style="width:${Math.min(100, i[k])}%"></i></span><b>${esc(i[k])}</b>`).join('')}</div>` : ''}<h2>Усі цвинтарі</h2>`;
 }
 
 // ---------- Панелі ----------
@@ -145,7 +181,7 @@ function render() {
   if (S.cem >= 0) add('cem', D.cem[S.cem].name); if (S.sp) add('sp', S.sp);
   if (S.grp) { const o = O.find(x => x.grp == S.grp); add('grp', 'Набір: ' + (o.set.t.length > 48 ? o.set.t.slice(0, 46) + '…' : o.set.t)); }
   if (S.src.join() != 'inat,flora,oth') add('src', 'Джерела: ' + (S.src.map(k => SRC[k].replace('GBIF: ', '')).join(', ') || 'жодного'));
-  if (S.obl) add('obl', S.obl + ' обл.'); if (S.g) add('g', S.g); if (S.st) add('st', S.st == 'rb' ? 'Червона книга' : 'Чужорідні');
+  if (S.obl) add('obl', S.obl + ' обл.'); if (S.g) add('g', S.g); if (S.st) add('st', STN[S.st]);
   if (S.months.length) add('months', S.months.map(m => MON[m - 1]).join(', ')); if (S.y1) add('y1', 'від ' + S.y1); if (S.y2) add('y2', 'до ' + S.y2);
   if (S.q !== '') add('q', Q[S.q]); if (S.u !== '') add('u', D.users[S.u][1]); if (S.w) add('w', 'без культивованих');
   $('sum').innerHTML = `<div class="nums">${[[spSet(F).size, 'вид', 'види', 'видів'], [F.length, 'запис', 'записи', 'записів'], [new Set(F.map(o => o.c)).size, 'цвинтар', 'цвинтарі', 'цвинтарів']].map(a => { const [n, w] = pl(...a).split(' '); return `<span><b>${n}</b>${w}</span>`; }).join('')}</div>` +
@@ -153,9 +189,10 @@ function render() {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.t == S.tab));
   document.querySelectorAll('aside section').forEach(s => s.hidden = s.id != 'p-' + S.tab);
 
-  const mx = Math.max(1, ...ST.map(s => s.sp));
-  $('p-cem').innerHTML = (S.src.includes('inat') && S.src.length > 1 ? '<p class="key"><i></i>є в iNaturalist <i class="g"></i>лише в GBIF</p>' : '') + [...ST].filter(s => !S.obl || s.c.oblast == S.obl).sort((a, b) => b.sp - a.sp || a.c.name.localeCompare(b.c.name, 'uk')).map(s =>
-    `<button class="row${s.i == S.cem ? ' on' : ''}" data-c="${s.i}"><span class="t"><span>${esc(s.c.name)}</span><span>${s.n ? s.sp : ''}</span></span>${s.n ? `<span class="bar"><i style="width:${s.pho / mx * 100}%"></i><i class="g" style="width:${(s.sp - s.pho) / mx * 100}%"></i></span>` : ''}<small>${esc(s.c.oblast)} обл. · ${s.n ? pl(s.n, 'запис', 'записи', 'записів') : 'немає записів'}${s.rb ? ` · <span class="rbt">ЧКУ: ${s.rb}</span>` : ''}</small></button>`).join('');
+  $('metric').value = S.met; $('site').innerHTML = S.cem < 0 ? '' : site(ST[S.cem]);
+  const mx = Math.max(.01, ...ST.map(mv)), two = S.met == 'sp' && S.src.includes('inat') && S.src.length > 1, bar = MET[S.met][2];
+  $('cems').innerHTML = (two ? '<p class="key"><i></i>є в iNaturalist <i class="g"></i>лише в GBIF</p>' : '') + [...ST].filter(s => !S.obl || s.c.oblast == S.obl).sort((a, b) => mv(b) - mv(a) || a.c.name.localeCompare(b.c.name, 'uk')).map(s =>
+    `<button class="row${s.i == S.cem ? ' on' : ''}" data-c="${s.i}"><span class="t"><span>${esc(s.c.name)}</span><span>${esc(mt(s))}</span></span><span class="bar">${two ? `<i style="width:${s.pho / mx * 100}%"></i><i class="g" style="width:${(s.sp - s.pho) / mx * 100}%"></i>` : `<i style="width:${mv(s) / mx * 100}%;background:var(--${bar})"></i>`}</span><small>${esc(s.c.oblast)} обл. · ${s.n ? `видів ${s.sp}, охоронюваних ${s.pr}, інвазійних ${s.iv}` : 'немає записів'}</small></button>`).join('');
 
   const mc = Array(13).fill(0); O.forEach(o => pass(o, 'm') && mc[o.m || 0]++);
   const mm = Math.max(1, ...mc.slice(1));
@@ -164,9 +201,9 @@ function render() {
   $('srcs').innerHTML = Object.entries(SRC).map(([k, t]) => `<label class="chk"><input type="checkbox" id="src-${k}" data-src="${k}"${S.src.includes(k) ? ' checked' : ''}><span>${t}<small>${pl(O.filter(o => o.k == k).length, 'запис', 'записи', 'записів')}</small></span></label>`).join('');
   for (const k in KEYS) { const e = $('f-' + k); e.type == 'checkbox' ? e.checked = S[k] : e.value = S[k]; }
 
-  const q = S.text.toLowerCase().trim(), sp = species(S.sp ? O.filter(o => { const s = S.sp; S.sp = ''; const r = pass(o); S.sp = s; return r; }) : F).filter(e => !q || [e.k, e.t.uk, e.t.f].join(' ').toLowerCase().includes(q));
+  const q = S.text.toLowerCase().trim(), sp = species(S.sp ? O.filter(o => { const s = S.sp; S.sp = ''; const r = pass(o); S.sp = s; return r; }) : F).filter(e => !q || [e.k, e.t.uk, e.t.f, e.t.sy].join(' ').toLowerCase().includes(q));
   if (S.tab == 'spc') $('splist').innerHTML = `<p class="hint">${sp.length ? 'Натисніть вид, щоб побачити його цвинтарі на мапі. Таксони, визначені лише до роду чи вище, стоять у кінці.' : 'Нічого не знайдено. Спробуйте латинську назву або скиньте фільтри.'}</p>` + sp.slice(0, S.n).map(e => {
-    const k = e.t.th; return `<button class="row sp${e.k == S.sp ? ' on' : ''}" data-s="${esc(e.k)}"><span class="th" title="Фото: ${esc(e.t.tc || 'немає')}" style="${k < 0 ? 'background-image:none' : `background-position:${-(k % 24) * 56}px ${-Math.floor(k / 24) * 56}px`}"></span><span><em>${esc(e.k)}</em><small>${esc([e.t.uk, e.t.f].filter(Boolean).join(' · '))}</small>${e.t.rb ? '<small class="rbt">Червона книга України</small>' : ''}${e.k == S.sp && e.t.tc ? `<small>Фото: ${esc(e.t.tc)}</small>` : ''}</span><small>${pl(e.c.size, 'цвинтар', 'цвинтарі', 'цвинтарів')}</small></button>`; }).join('') + more(sp.length);
+    const k = e.t.th; return `<button class="row sp${e.k == S.sp ? ' on' : ''}" data-s="${esc(e.k)}"><span class="th" title="Фото: ${esc(e.t.tc || 'немає')}" style="${k < 0 ? 'background-image:none' : `background-position:${-(k % 24) * 56}px ${-Math.floor(k / 24) * 56}px`}"></span><span><em>${esc(e.k)}</em><small>${esc([e.t.uk, e.t.f].filter(Boolean).join(' · '))}</small>${e.t.sy ? `<small>= ${esc(e.t.sy)}</small>` : ''}<small>${tags(e.t)}</small>${e.k == S.sp && e.t.tc ? `<small>Фото: ${esc(e.t.tc)}</small>` : ''}</span><small>${pl(e.c.size, 'цвинтар', 'цвинтарі', 'цвинтарів')}</small></button>`; }).join('') + more(sp.length);
   if (S.tab == 'rec') { const r = [...F].sort((a, b) => b.d.localeCompare(a.d)); $('p-rec').innerHTML = r.slice(0, S.n).map(o => `<button class="row" data-o="${o.id}"><span class="t"><em>${esc(o.t ? o.t.n : 'Не визначено')}</em></span><small>${esc(day(o.d))} · ${esc(D.cem[o.c].name)} · ${o.src ? 'GBIF' : esc(D.users[o.u][1])}</small></button>`).join('') + more(r.length) || '<p>За цими фільтрами записів немає.</p>'; }
   drawMap();
 }
@@ -175,14 +212,14 @@ function render() {
 const csv = a => '\ufeff' + a.map(r => r.map(v => /[",\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v).join(',')).join('\r\n');
 const FILES = {
   dwc() {
-    const H = ['occurrenceID', 'basisOfRecord', 'scientificName', 'taxonRank', 'family', 'vernacularName', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum', 'coordinateUncertaintyInMeters', 'countryCode', 'stateProvince', 'locality', 'locationID', 'recordedBy', 'identificationVerificationStatus', 'degreeOfEstablishment', 'license', 'redBookUkraine', 'organismQuantity', 'eventID', 'datasetName', 'datasetDOI'];
-    return ['cemeteries_occurrences.csv', csv([H, ...F.filter(o => REUSE(o.lic) && o.t).map(o => [link(o), o.k == 'dna' ? 'MaterialSample' : o.src ? '' : 'HumanObservation', o.t.n, o.t.r, o.t.f, o.t.uk, o.d, o.lat, o.lon, 'WGS84', o.acc || '', 'UA', D.cem[o.c].oblast + ' область', D.cem[o.c].name, D.cem[o.c].id, D.users[o.u][1], ['research', 'needs_id', 'casual', ''][o.q], o.cap ? 'cultivated' : '', o.lic.toUpperCase(), o.t.rb, o.qty, o.ev, o.src ? o.set.t : 'iNaturalist', o.src ? o.set.doi : ''])]), 'text/csv'];
+    const H = ['occurrenceID', 'basisOfRecord', 'scientificName', 'taxonRank', 'family', 'vernacularName', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum', 'coordinateUncertaintyInMeters', 'countryCode', 'stateProvince', 'locality', 'locationID', 'recordedBy', 'identificationVerificationStatus', 'degreeOfEstablishment', 'license', 'redBookUkraine', 'bernConvention', 'regionalRedList', 'invasive', 'transformer', 'organismQuantity', 'eventID', 'datasetName', 'datasetDOI'];
+    return ['cemeteries_occurrences.csv', csv([H, ...F.filter(o => REUSE(o.lic) && o.t).map(o => [link(o), o.k == 'dna' ? 'MaterialSample' : o.src ? '' : 'HumanObservation', o.t.n, o.t.r, o.t.f, o.t.uk, o.d, o.lat, o.lon, 'WGS84', o.acc || '', 'UA', D.cem[o.c].oblast + ' область', D.cem[o.c].name, D.cem[o.c].id, D.users[o.u][1], ['research', 'needs_id', 'casual', ''][o.q], o.cap ? 'cultivated' : '', o.lic.toUpperCase(), o.t.rb, o.t.be || 0, +is(o, 'rg'), o.t.iv || 0, o.t.tr || 0, o.qty, o.ev, o.src ? o.set.t : 'iNaturalist', o.src ? o.set.doi : ''])]), 'text/csv'];
   },
   mat() {
     const cs = [...new Set(F.map(o => o.c))].sort((a, b) => a - b), sp = species(F.filter(o => o.t && o.t.sp)).sort((a, b) => a.k.localeCompare(b.k));
     return ['cemeteries_species_matrix.csv', csv([['scientificName', ...cs.map(c => D.cem[c].id + ' ' + D.cem[c].name)], ...sp.map(e => [e.k, ...cs.map(c => +e.c.has(c))])]), 'text/csv'];
   },
-  geo: () => ['cemeteries.geojson', JSON.stringify({ type: 'FeatureCollection', features: ST.filter(s => !S.obl || s.c.oblast == S.obl).map(s => ({ type: 'Feature', properties: { id: s.c.id, name: s.c.name, oblast: s.c.oblast, area_ha: s.c.ha, species: s.sp, records: s.n, redbook_species: s.rb }, geometry: { type: 'Polygon', coordinates: [s.c.ring] } })) }), 'application/geo+json']
+  geo: () => ['cemeteries.geojson', JSON.stringify({ type: 'FeatureCollection', features: ST.filter(s => !S.obl || s.c.oblast == S.obl).map(s => ({ type: 'Feature', properties: { id: s.c.id, name: s.c.name, oblast: s.c.oblast, contour_ha: s.c.ha, species: s.sp, records: s.n, redbook_species: s.rb, protected_species: s.pr, invasive_species: s.iv, transformer_species: s.tr, ...s.c.i }, geometry: { type: 'Polygon', coordinates: [s.c.ring] } })) }), 'application/geo+json']
 };
 async function save(k) {
   const [filename, data, type] = FILES[k](), msg = $('dlmsg');
@@ -205,6 +242,8 @@ $('sets').innerHTML = [...D.sets].sort((a, b) => b.n - a.n).map(x => `<li>${esc(
 for (const k in KEYS) $('f-' + k).addEventListener('change', e => { S[k] = e.target.type == 'checkbox' ? e.target.checked : e.target.value; S.n = 60; render(); });
 $('s-q').addEventListener('input', e => { S.text = e.target.value; S.n = 60; render(); });
 document.addEventListener('change', e => { const k = e.target.dataset.src; if (!k) return; S.src = Object.keys(SRC).filter(x => x == k ? e.target.checked : S.src.includes(x)); S.n = 60; render(); $('src-' + k).focus(); });
+$('metric').innerHTML = Object.entries(MET).map(([k, m]) => `<option value="${k}">${m[0]}</option>`).join('');
+$('metric').onchange = e => { S.met = e.target.value; render(); };
 $('home').onclick = () => { if (S.cem >= 0) pick(S.cem); else home(); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -225,7 +264,7 @@ document.addEventListener('click', e => {
     render();
   }
 });
-const recolour = () => { for (const k of ['iris', 'rb', 'al', 'bg', 'ink']) C[k] = css('--' + k); };
+const recolour = () => { for (const k of ['iris', 'rb', 'rg', 'al', 'tr', 'bg', 'ink']) C[k] = css('--' + k); };
 const fromHash = () => { const i = D.cem.findIndex(c => c.id == location.hash.slice(1)); if (i >= 0 && i != S.cem) pick(i); };
 const start = saved => {
   Object.assign(S, saved || {}); $('s-q').value = S.text; recolour(); home(); render(); setBase(S.base);

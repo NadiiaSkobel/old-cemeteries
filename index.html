@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Старі цвинтарі степу</title>
-<meta name="claude:search" content="Interactive biodiversity portal in Ukrainian: a map of old cemeteries on the Right Bank of the Dnipro in southern Ukraine with iNaturalist observations and GBIF records. A person picks a cemetery, filters by data source, species, Red Book status, month and quality, browses species and records, and exports CSV or GeoJSON. Purple header, side tabs, map with outlines and points. Also known as: geoportal, цвинтарі, степова флора.">
+<meta name="claude:search" content="Interactive biodiversity portal in Ukrainian: a map of old cemeteries on the Right Bank of the Dnipro in southern Ukraine with iNaturalist observations and GBIF records. A person picks a cemetery, filters by data source, species, protection, invasive and transformer status, month and quality, browses species and records, reads a profile of each site, and exports CSV or GeoJSON. Purple header, side tabs, map with outlines and points. Also known as: geoportal, цвинтарі, степова флора.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Old+Standard+TT:wght@700&display=swap">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -20,13 +20,13 @@
   </nav>
   <aside>
     <div id="sum" aria-live="polite">Завантаження даних…</div>
-    <section id="p-cem"></section>
+    <section id="p-cem"><div id="site"></div><label for="metric">Порівняти за показником</label><select id="metric"></select><div id="cems"></div></section>
     <section id="p-flt" hidden>
       <span class="lab">Джерело даних</span><div id="srcs"></div>
       <label for="f-obl">Область</label><select id="f-obl"></select>
       <label for="f-g">Група</label><select id="f-g"></select>
       <label for="f-st">Статус виду</label>
-      <select id="f-st"><option value="">Усі види</option><option value="rb">Червона книга України</option><option value="al">Чужорідні (за iNaturalist)</option></select>
+      <select id="f-st"><option value="">Усі види</option><optgroup label="Охорона"><option value="pr">Усі охоронювані</option><option value="rb">Червона книга України</option><option value="be">Бернська конвенція</option><option value="rg">Регіональний перелік своєї області</option></optgroup><optgroup label="Чужорідні"><option value="al">Усі чужорідні</option><option value="iv">Інвазійні</option><option value="tr">Трансформери</option></optgroup><option value="hs">Спеціалісти оселищ</option></select>
       <span class="lab" id="mlab">Місяць спостереження</span><div id="months" role="group" aria-labelledby="mlab"></div><p class="hint">Списки GBIF без точної дати сюди не входять.</p>
       <span class="lab">Рік</span><div class="two"><select id="f-y1" aria-label="Від року"></select><select id="f-y2" aria-label="До року"></select></div>
       <label for="f-q">Якість визначення (iNaturalist)</label>
@@ -53,7 +53,7 @@
       <h2>Дані та обмеження</h2>
       <p id="meta"></p>
       <p>iNaturalist взято напряму, тому його копію в GBIF вилучено. Флористичні списки GBIF мають одну координату на весь цвинтар, на мапі це квадрат із кількістю видів. З інших наборів GBIF узято записи в межах цвинтаря з точністю до 100 м. ДНК ґрунтових грибів вимкнено за замовчуванням, бо проби є лише з двох цвинтарів. Контури з API iNaturalist спрощені, тому кожен запис прив’язано до найближчого цвинтаря. Кількість видів залежить від зусиль спостерігачів і не є повною інвентаризацією. Підвиди зведено до видів.</p>
-      <p>Червона книга: переліки <a href="https://doi.org/10.48580/ddg4t">рослин і грибів</a> та <a href="https://doi.org/10.48580/d4ft2">тварин</a> (Prylutskyi та ін., CC0). Серед записів є й культивовані рослини. Чужорідність: за iNaturalist для України, перелік неповний.</p>
+      <p>Статуси рослин (Червона книга, Бернська конвенція, регіональні переліки, інвазійність, трансформери, походження), угруповання Зеленої книги та описи цвинтарів: таблиці дисертаційного дослідження Надії Скобель. Регіональний статус діє лише в межах своєї області. Червону книгу для інших груп узято з переліків <a href="https://doi.org/10.48580/ddg4t">рослин і грибів</a> та <a href="https://doi.org/10.48580/d4ft2">тварин</a> (Prylutskyi та ін., CC0). Частина охоронюваних рослин на цвинтарях може бути висаджена.</p>
       <h2>Набори даних GBIF</h2><ul id="sets"></ul>
       <p>Базова мапа: Natural Earth. Мапа: Leaflet. Фото належать їхнім авторам, ліцензію вказано біля кожного.</p>
     </section>
