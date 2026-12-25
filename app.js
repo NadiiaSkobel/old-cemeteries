@@ -21,7 +21,7 @@ const is = (o, k) => !!(o.t && ISA[k](o));
 const STN = { pr: 'Охоронювані', rb: 'Червона книга України', be: 'Бернська конвенція', rg: 'Регіональний перелік', iv: 'Інвазійні', tr: 'Трансформери', al: 'Чужорідні', hs: 'Спеціалісти оселищ' };
 const tags = (t, c) => [t.rb && ['rb', 'Червона книга України'], t.be && ['rb', 'Бернська конвенція'],
   t.rg && (c == null ? ['rg', 'Регіональні переліки: ' + [...t.rg].map(x => OBL[x]).join(', ')] : t.rg.includes(D.cem[c].oblast[0]) && ['rg', D.cem[c].oblast + ' обл.: регіональний перелік']),
-  t.tr && ['tr', 'Трансформер'], t.iv && ['iv', t.iv == 1 ? 'Інвазійний' : 'Інвазійний, категорія 2'], t.ar && ['', t.ar]].filter(Boolean).map(([k, n]) => `<span class="tag ${k}">${esc(n)}</span>`).join('');
+  t.tr && ['tr', 'Трансформер'], t.iv && ['iv', 'Інвазійний'], t.ar && ['', t.ar]].filter(Boolean).map(([k, n]) => `<span class="tag ${k}">${esc(n)}</span>`).join('');
 const KEYS = { obl: '', g: '', st: '', y1: '', y2: '', q: '', u: '', w: false };
 const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', met: 'sp', ...KEYS };
 let F = O;
@@ -213,7 +213,7 @@ const csv = a => '\ufeff' + a.map(r => r.map(v => /[",\n]/.test(v = String(v ?? 
 const FILES = {
   dwc() {
     const H = ['occurrenceID', 'basisOfRecord', 'scientificName', 'taxonRank', 'family', 'vernacularName', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum', 'coordinateUncertaintyInMeters', 'countryCode', 'stateProvince', 'locality', 'locationID', 'recordedBy', 'identificationVerificationStatus', 'degreeOfEstablishment', 'license', 'redBookUkraine', 'bernConvention', 'regionalRedList', 'invasive', 'transformer', 'organismQuantity', 'eventID', 'datasetName', 'datasetDOI'];
-    return ['cemeteries_occurrences.csv', csv([H, ...F.filter(o => REUSE(o.lic) && o.t).map(o => [link(o), o.k == 'dna' ? 'MaterialSample' : o.src ? '' : 'HumanObservation', o.t.n, o.t.r, o.t.f, o.t.uk, o.d, o.lat, o.lon, 'WGS84', o.acc || '', 'UA', D.cem[o.c].oblast + ' область', D.cem[o.c].name, D.cem[o.c].id, D.users[o.u][1], ['research', 'needs_id', 'casual', ''][o.q], o.cap ? 'cultivated' : '', o.lic.toUpperCase(), o.t.rb, o.t.be || 0, +is(o, 'rg'), o.t.iv || 0, o.t.tr || 0, o.qty, o.ev, o.src ? o.set.t : 'iNaturalist', o.src ? o.set.doi : ''])]), 'text/csv'];
+    return ['cemeteries_occurrences.csv', csv([H, ...F.filter(o => REUSE(o.lic) && o.t).map(o => [link(o), o.k == 'dna' ? 'MaterialSample' : o.src ? '' : 'HumanObservation', o.t.n, o.t.r, o.t.f, o.t.uk, o.d, o.lat, o.lon, 'WGS84', o.acc || '', 'UA', D.cem[o.c].oblast + ' область', D.cem[o.c].name, D.cem[o.c].id, D.users[o.u][1], ['research', 'needs_id', 'casual', ''][o.q], o.cap ? 'cultivated' : '', o.lic.toUpperCase(), o.t.rb, o.t.be || 0, +is(o, 'rg'), +!!o.t.iv, o.t.tr || 0, o.qty, o.ev, o.src ? o.set.t : 'iNaturalist', o.src ? o.set.doi : ''])]), 'text/csv'];
   },
   mat() {
     const cs = [...new Set(F.map(o => o.c))].sort((a, b) => a - b), sp = species(F.filter(o => o.t && o.t.sp)).sort((a, b) => a.k.localeCompare(b.k));
