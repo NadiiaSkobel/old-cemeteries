@@ -338,6 +338,8 @@ def main():
     sp = {T[r[1]]["sp"] for r in rows if r[1] >= 0 and not (r[13] and sets[r[13] - 1]["k"] == "dna")} - {""}
     for x in sets:
         print("  ", x["n"], x["k"], x["t"][:90])
+    idx = TOOLS.parent / "index.html"       # новий номер версії, щоб браузери не показували старі дані
+    idx.write_text(re.sub(r"\?v=\d+", "?v=" + time.strftime("%Y%m%d%H%M"), idx.read_text(encoding="utf-8")), encoding="utf-8")
     print(f"Готово: {len(rows)} спостережень, {len(sp)} видів без ДНК-даних, {len(cem)} цвинтарів, пропущено {skipped}")
 
 
