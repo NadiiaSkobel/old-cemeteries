@@ -1,0 +1,241 @@
+{
+const D = window.PORTAL, B = window.BASE, $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const css = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const pl = (n, a, b, c) => n + ' ' + (n % 10 == 1 && n % 100 != 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+const MON = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
+const Q = ['дослідницький рівень', 'потребує визначення', 'казуальне', 'запис GBIF'];
+const SRC = { inat: 'iNaturalist', flora: 'GBIF: списки флори цвинтарів', oth: 'GBIF: інші набори', dna: 'GBIF: ДНК ґрунтових грибів' };
+const day = d => d ? d.split('/').map(x => x.split('-').reverse().join('.')).filter((x, i, a) => a.indexOf(x) == i).join(' – ') : 'без дати';
+const REUSE = l => l && !/nd/.test(l);
+
+// Записи як об'єкти
+const O = D.obs.map(([id, t, lat, lon, d, u, c, q, cap, lic, pic, plic, acc, src, qty, ev]) => ({ id, t: D.taxa[t] || null, lat, lon, d, m: d.includes('/') && d.slice(0, 7) != d.split('/')[1].slice(0, 7) ? 0 : +d.slice(5, 7), y: +d.slice(0, 4), y9: +(d.split('/')[1] || d).slice(0, 4), u, c, q, cap, lic, pic, plic, acc, set: src ? D.sets[src - 1] : null, k: src ? D.sets[src - 1].k : 'inat', src, qty, ev, grp: src ? src + '|' + c : '' }));
+const KEYS = { obl: '', g: '', st: '', y1: '', y2: '', q: '', u: '', w: false };
+const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', ...KEYS };
+let F = O;
+
+const pass = (o, skip) =>
+  (skip == 'cem' || S.cem < 0 || o.c == S.cem) && (!S.sp || o.t && (o.t.sp || o.t.n) == S.sp) &&
+  (!S.obl || D.cem[o.c].oblast == S.obl) && (!S.g || o.t && o.t.g == S.g) &&
+  (!S.st || o.t && o.t[S.st]) && (skip == 'm' || !S.months.length || S.months.includes(o.m)) &&
+  (S.src.includes(o.k)) && (!S.grp || o.grp == S.grp) && (!S.y1 || o.y9 >= +S.y1) && (!S.y2 || o.y && o.y <= +S.y2) &&
+  (S.q === '' || o.q == +S.q) && (S.u === '' || o.u == +S.u) && (!S.w || !o.cap);
+const spSet = a => new Set(a.map(o => o.t && o.t.sp).filter(Boolean));
+
+// ---------- Мапа ----------
+const map = L.map('map', { zoomControl: false, maxZoom: 19, minZoom: 5, zoomSnap: .5, maxBounds: [[42, 18], [54, 44]] });
+L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+map.attributionControl.setPrefix(false).addAttribution('<a href="https://www.inaturalist.org">iNaturalist</a> · <a href="https://www.gbif.org">GBIF</a> · Natural Earth');
+map.createPane('base').style.zIndex = 150;
+map.createPane('bord').style.zIndex = 250;
+const svg = L.svg({ pane: 'base' }), svg2 = L.svg({ pane: 'bord' }), cv = L.canvas({ tolerance: 6 });
+const gj = (g, style, r = svg) => L.geoJSON(g, { interactive: false, renderer: r, pane: r == svg ? 'base' : 'bord', style });
+const land = L.layerGroup([
+  gj(B.land, { fillColor: 'var(--oth)', fillOpacity: 1, color: 'var(--bord)', weight: .7 }),
+  gj(B.ua, { fillColor: 'var(--ua)', fillOpacity: 1, stroke: false }),
+  gj(B.obl, { color: 'var(--bord)', weight: .7, opacity: .6, dashArray: '3 3' }),
+  gj(B.riv, { color: 'var(--riv)', weight: 1.2 }),
+  gj(B.lak, { fillColor: 'var(--riv)', fillOpacity: 1, stroke: false })]);
+const border = gj(B.ua, { fill: false, color: 'var(--ink)', weight: 1.3, opacity: .7 }, svg2);
+const cities = L.layerGroup([['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Кривий Ріг', 47.91, 33.39], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1]]
+  .map(([n, a, b]) => L.marker([a, b], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'city', html: n, iconSize: null, iconAnchor: [3, 7] }) })));
+
+const TILE = {
+  sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Знімки: Esri, Maxar, Earthstar Geographics'],
+  osm: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>']
+};
+const tl = (k, o) => L.tileLayer(TILE[k][0], { attribution: TILE[k][1], maxZoom: 19, maxNativeZoom: k == 'sat' ? 18 : 19, ...o });
+const tiles = { auto: tl('sat', { minZoom: 12 }), sat: tl('sat'), osm: tl('osm') };
+let online = false;
+const near = () => map.getZoom() >= 12;
+function setBase(k) {
+  S.base = k;
+  Object.values(tiles).forEach(t => t.remove());
+  if (online && tiles[k]) tiles[k].addTo(map);
+  $('bases').innerHTML = [['auto', 'Авто'], ['map', 'Схема'], ['sat', 'Супутник'], ['osm', 'OSM']].map(([a, b]) => `<button data-b="${a}" aria-pressed="${a == k}">${b}</button>`).join('');
+  onZoom();
+}
+// Перевіряємо, чи доступні зовнішні підкладки; якщо ні, лишається вбудована схема
+const probe = new Image();
+probe.onload = () => { online = true; $('bases').hidden = false; setBase(S.base); };
+probe.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/22/37';
+
+const shapes = L.layerGroup().addTo(map), dots = L.layerGroup().addTo(map);
+let C = {};
+const colour = o => o.t && o.t.rb ? C.rb : o.t && o.t.al ? C.al : C.iris;
+const stats = () => D.cem.map((c, i) => { const a = F2.filter(o => o.c == i); return { i, c, n: a.length, sp: spSet(a).size, pho: spSet(a.filter(o => !o.src)).size, rb: new Set(a.filter(o => o.t && o.t.rb).map(o => o.t.sp)).size }; });
+let F2 = O, ST = [];
+
+const link = o => (o.src ? 'https://www.gbif.org/occurrence/' : 'https://www.inaturalist.org/observations/') + o.id;
+function popGroup(a) { // список GBIF: багато видів в одній координаті
+  const o = a[0], el = document.createElement('div'), ev = [...new Set(a.map(x => x.ev))].filter(Boolean), ds = [...new Set(a.map(x => x.d))].filter(Boolean).sort(), rb = [...spSet(a.filter(x => x.t && x.t.rb))];
+  el.innerHTML = `<p><b>${esc(D.cem[o.c].name)}</b></p><p>${pl(spSet(a).size, 'вид', 'види', 'видів')}, ${esc(ds.map(day).slice(0, 3).join('; '))}</p>${ev.length ? `<p class="hint">Ділянки: ${esc(ev.join(', '))}</p>` : ''}<p></p><p>${esc(D.users[o.u][1])}</p>
+    ${rb.length ? `<p class="rbt">Червона книга: ${esc(rb.join(', '))}</p>` : ''}<p class="hint">${esc(o.set.t)}</p><p><a href="https://doi.org/${esc(o.set.doi)}">Набір на GBIF</a></p><button class="big" data-g="${esc(o.grp)}">Показати ці види</button>`;
+  return el;
+}
+function popup(o) {
+  const t = o.t, k = t ? t.th : -1, th = k >= 0 ? `<div class="th" style="background-position:${-(k % 24) * 75}px ${-Math.floor(k / 24) * 75}px"></div><p class="hint">Фото виду: ${esc(t.tc)}</p>` : '';
+  const el = document.createElement('div');
+  el.innerHTML = `<div class="pic">${th}</div><p><em><b>${esc(t ? t.n : 'Не визначено')}</b></em></p>${t && t.uk ? `<p>${esc(t.uk)}</p>` : ''}
+    ${t && t.rb ? '<p class="rbt">Червона книга України</p>' : ''}<p>${esc([t && t.f, D.cem[o.c].name].filter(Boolean).join(' · '))}</p>
+    <p>${esc([day(o.d), D.users[o.u][1]].filter(Boolean).join(', '))}</p><p class="hint">${o.src ? esc(o.set.t) : Q[o.q]}${o.qty ? ', бал рясності ' + esc(o.qty) : ''}${o.cap ? ', культивована' : ''}${o.acc ? ', точність ' + o.acc + ' м' : ''}</p>
+    <a href="${link(o)}">Відкрити в ${o.src ? 'GBIF' : 'iNaturalist'}</a>`;
+  if (o.pic) { // власне фото спостереження, якщо зовнішні зображення доступні
+    const [p, x] = o.pic.split('.'), im = new Image(); im.className = 'ph'; im.alt = t ? t.n : '';
+    im.onload = () => { const h = el.querySelector('.pic'); h.replaceChildren(im); const c = document.createElement('p'); c.className = 'hint'; c.textContent = `Фото: ${D.users[o.u][1]}, ${o.plic.toUpperCase().replace('CC-', 'CC ')}`; h.append(c); if (map._popup) map._popup.update(); };
+    im.src = `https://inaturalist-open-data.s3.amazonaws.com/photos/${p}/small.${x}`;
+  }
+  return el;
+}
+const POP = { minWidth: 220, autoPanPaddingTopLeft: [10, 20], autoPanPaddingBottomRight: [150, 10] };
+
+function drawMap() {
+  shapes.clearLayers(); dots.clearLayers();
+  const z = map.getZoom(), close = near(), mx = Math.max(1, ...ST.map(s => s.sp));
+  for (const s of ST) {
+    if (S.obl && s.c.oblast != S.obl) continue;
+    const ll = s.c.ring.map(p => [p[1], p[0]]), tip = `${esc(s.c.name)}: ${pl(s.sp, 'вид', 'види', 'видів')}`;
+    if (close) L.polygon(ll, { renderer: cv, color: online && S.base != 'map' ? '#fff' : C.ink, weight: 2, fillColor: C.iris, fillOpacity: .08 }).bindTooltip(tip, { sticky: true }).addTo(shapes);
+    else {
+      const m = L.circleMarker([s.c.lat, s.c.lon], { renderer: cv, radius: s.n ? 4 + 13 * Math.sqrt(s.sp / mx) : 4, color: s.n ? C.bg : C.iris, weight: s.i == S.cem ? 4 : 1.5, fillColor: s.rb ? C.rb : C.iris, fillOpacity: s.n ? .85 : 0 });
+      m.bindTooltip(z >= 10 ? esc(s.c.name) : tip, { permanent: z >= 10, direction: 'right', offset: [8, 0] }).on('click', () => pick(s.i)).addTo(shapes);
+    }
+  }
+  if (close) {
+    const gr = new Map(); F.forEach(o => o.src && gr.set(o.grp, [...(gr.get(o.grp) || []), o]));
+    const av = (a, k) => a.reduce((s, o) => s + o[k], 0) / a.length, nth = {}; // один квадрат на набір; квадрати одного цвинтаря стоять поруч
+    for (const a of [...gr.values()].sort((x, y) => y.length - x.length)) L.marker([av(a, 'lat'), av(a, 'lon')], { title: a[0].set.t, icon: L.divIcon({ className: 'lst ' + a[0].k, html: '<b>' + (spSet(a).size || a.length) + '</b>', iconSize: [36, 26], iconAnchor: [18, 13 - 30 * (nth[a[0].c] = (nth[a[0].c] ?? -1) + 1)] }) }).bindPopup(() => popGroup(a), { ...POP, minWidth: 240, maxWidth: 260 }).addTo(dots);
+  }
+  if (close) for (const o of F.filter(o => !o.src).sort((a, b) => (a.t ? a.t.rb : 0) - (b.t ? b.t.rb : 0)))
+    L.circleMarker([o.lat, o.lon], { renderer: cv, radius: o.t && o.t.rb ? 7 : 5.5, color: C.bg, weight: 1.2, fillColor: colour(o), fillOpacity: .95 }).bindPopup(() => popup(o), POP).addTo(dots);
+  $('leg').innerHTML = close
+    ? `<div><i style="background:var(--iris)"></i>Знахідка iNaturalist</div><div><i style="background:var(--rb)"></i>Червона книга України</div><div><i style="background:var(--al)"></i>Чужорідний вид</div><div><i class="sq"></i>Список GBIF, кількість видів</div>`
+    : `<div><i style="background:var(--iris)"></i>Цвинтар</div><div><i style="background:var(--rb)"></i>Є види Червоної книги</div>${ST.some(s => !s.n) ? '<div><i style="border:2px solid var(--iris)"></i>Немає записів</div>' : ''}<span class="hint">Розмір: кількість видів</span>`;
+}
+let wasNear;
+function onZoom() {
+  const n = near(), photo = online && (S.base == 'sat' || S.base == 'osm');
+  $('map').classList.toggle('near', n);
+  const show = (l, on) => on ? l.addTo(map) : l.remove();
+  show(land, !n && !photo); show(border, !n); show(cities, !n && !photo);
+  drawMap(); wasNear = n;
+}
+function home() { map.fitBounds(L.latLngBounds(D.cem.map(c => [c.lat, c.lon])), { padding: [26, 26], animate: false }); }
+function zoomTo(i) { map.fitBounds(L.latLngBounds(D.cem[i].ring.map(p => [p[1], p[0]])).pad(.35), { animate: false, maxZoom: 17.5 }); }
+function pick(i) {
+  S.cem = S.cem == i ? -1 : i; S.n = 60; S.grp = '';
+  history.replaceState(null, '', S.cem < 0 ? location.pathname + location.search : '#' + D.cem[i].id);
+  if (S.cem < 0) home(); else zoomTo(i);
+  render();
+}
+
+// ---------- Панелі ----------
+function species(a) {
+  const m = new Map();
+  for (const o of a) if (o.t) { const k = o.t.sp || o.t.n; let e = m.get(k); if (!e) m.set(k, e = { k, t: o.t, n: 0, c: new Set() }); if (o.t.n == k || e.t.th < 0) e.t = o.t; e.n++; e.c.add(o.c); }
+  return [...m.values()].sort((x, y) => !!y.t.sp - !!x.t.sp || y.c.size - x.c.size || y.n - x.n || x.k.localeCompare(y.k));
+}
+const more = n => n > S.n ? `<button class="more" data-more>Показати ще (${n - S.n})</button>` : '';
+
+function render() {
+  F = O.filter(o => pass(o)); F2 = O.filter(o => pass(o, 'cem')); ST = stats();
+  const chips = [], add = (k, t) => chips.push(`<button data-x="${k}">${esc(t)} ×</button>`);
+  if (S.cem >= 0) add('cem', D.cem[S.cem].name); if (S.sp) add('sp', S.sp);
+  if (S.grp) { const o = O.find(x => x.grp == S.grp); add('grp', 'Набір: ' + (o.set.t.length > 48 ? o.set.t.slice(0, 46) + '…' : o.set.t)); }
+  if (S.src.join() != 'inat,flora,oth') add('src', 'Джерела: ' + (S.src.map(k => SRC[k].replace('GBIF: ', '')).join(', ') || 'жодного'));
+  if (S.obl) add('obl', S.obl + ' обл.'); if (S.g) add('g', S.g); if (S.st) add('st', S.st == 'rb' ? 'Червона книга' : 'Чужорідні');
+  if (S.months.length) add('months', S.months.map(m => MON[m - 1]).join(', ')); if (S.y1) add('y1', 'від ' + S.y1); if (S.y2) add('y2', 'до ' + S.y2);
+  if (S.q !== '') add('q', Q[S.q]); if (S.u !== '') add('u', D.users[S.u][1]); if (S.w) add('w', 'без культивованих');
+  $('sum').innerHTML = `<div class="nums">${[[spSet(F).size, 'вид', 'види', 'видів'], [F.length, 'запис', 'записи', 'записів'], [new Set(F.map(o => o.c)).size, 'цвинтар', 'цвинтарі', 'цвинтарів']].map(a => { const [n, w] = pl(...a).split(' '); return `<span><b>${n}</b>${w}</span>`; }).join('')}</div>` +
+    (chips.length ? `<div class="chips">${chips.join('')}<button class="all" data-x="all">Скинути все</button></div>` : '');
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.t == S.tab));
+  document.querySelectorAll('aside section').forEach(s => s.hidden = s.id != 'p-' + S.tab);
+
+  const mx = Math.max(1, ...ST.map(s => s.sp));
+  $('p-cem').innerHTML = (S.src.includes('inat') && S.src.length > 1 ? '<p class="key"><i></i>є в iNaturalist <i class="g"></i>лише в GBIF</p>' : '') + [...ST].filter(s => !S.obl || s.c.oblast == S.obl).sort((a, b) => b.sp - a.sp || a.c.name.localeCompare(b.c.name, 'uk')).map(s =>
+    `<button class="row${s.i == S.cem ? ' on' : ''}" data-c="${s.i}"><span class="t"><span>${esc(s.c.name)}</span><span>${s.n ? s.sp : ''}</span></span>${s.n ? `<span class="bar"><i style="width:${s.pho / mx * 100}%"></i><i class="g" style="width:${(s.sp - s.pho) / mx * 100}%"></i></span>` : ''}<small>${esc(s.c.oblast)} обл. · ${s.n ? pl(s.n, 'запис', 'записи', 'записів') : 'немає записів'}${s.rb ? ` · <span class="rbt">ЧКУ: ${s.rb}</span>` : ''}</small></button>`).join('');
+
+  const mc = Array(13).fill(0); O.forEach(o => pass(o, 'm') && mc[o.m || 0]++);
+  const mm = Math.max(1, ...mc.slice(1));
+  $('months').className = S.months.length ? '' : 'none';
+  $('months').innerHTML = MON.map((n, i) => `<button data-m="${i + 1}" aria-pressed="${S.months.includes(i + 1)}" title="${mc[i + 1]}" aria-label="${n}: ${mc[i + 1]}"><i style="height:${mc[i + 1] / mm * 66}px"></i>${n}</button>`).join('');
+  $('srcs').innerHTML = Object.entries(SRC).map(([k, t]) => `<label class="chk"><input type="checkbox" id="src-${k}" data-src="${k}"${S.src.includes(k) ? ' checked' : ''}><span>${t}<small>${pl(O.filter(o => o.k == k).length, 'запис', 'записи', 'записів')}</small></span></label>`).join('');
+  for (const k in KEYS) { const e = $('f-' + k); e.type == 'checkbox' ? e.checked = S[k] : e.value = S[k]; }
+
+  const q = S.text.toLowerCase().trim(), sp = species(S.sp ? O.filter(o => { const s = S.sp; S.sp = ''; const r = pass(o); S.sp = s; return r; }) : F).filter(e => !q || [e.k, e.t.uk, e.t.f].join(' ').toLowerCase().includes(q));
+  if (S.tab == 'spc') $('splist').innerHTML = `<p class="hint">${sp.length ? 'Натисніть вид, щоб побачити його цвинтарі на мапі. Таксони, визначені лише до роду чи вище, стоять у кінці.' : 'Нічого не знайдено. Спробуйте латинську назву або скиньте фільтри.'}</p>` + sp.slice(0, S.n).map(e => {
+    const k = e.t.th; return `<button class="row sp${e.k == S.sp ? ' on' : ''}" data-s="${esc(e.k)}"><span class="th" title="Фото: ${esc(e.t.tc || 'немає')}" style="${k < 0 ? 'background-image:none' : `background-position:${-(k % 24) * 56}px ${-Math.floor(k / 24) * 56}px`}"></span><span><em>${esc(e.k)}</em><small>${esc([e.t.uk, e.t.f].filter(Boolean).join(' · '))}</small>${e.t.rb ? '<small class="rbt">Червона книга України</small>' : ''}${e.k == S.sp && e.t.tc ? `<small>Фото: ${esc(e.t.tc)}</small>` : ''}</span><small>${pl(e.c.size, 'цвинтар', 'цвинтарі', 'цвинтарів')}</small></button>`; }).join('') + more(sp.length);
+  if (S.tab == 'rec') { const r = [...F].sort((a, b) => b.d.localeCompare(a.d)); $('p-rec').innerHTML = r.slice(0, S.n).map(o => `<button class="row" data-o="${o.id}"><span class="t"><em>${esc(o.t ? o.t.n : 'Не визначено')}</em></span><small>${esc(day(o.d))} · ${esc(D.cem[o.c].name)} · ${o.src ? 'GBIF' : esc(D.users[o.u][1])}</small></button>`).join('') + more(r.length) || '<p>За цими фільтрами записів немає.</p>'; }
+  drawMap();
+}
+
+// ---------- Завантаження ----------
+const csv = a => '\ufeff' + a.map(r => r.map(v => /[",\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v).join(',')).join('\r\n');
+const FILES = {
+  dwc() {
+    const H = ['occurrenceID', 'basisOfRecord', 'scientificName', 'taxonRank', 'family', 'vernacularName', 'eventDate', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum', 'coordinateUncertaintyInMeters', 'countryCode', 'stateProvince', 'locality', 'locationID', 'recordedBy', 'identificationVerificationStatus', 'degreeOfEstablishment', 'license', 'redBookUkraine', 'organismQuantity', 'eventID', 'datasetName', 'datasetDOI'];
+    return ['cemeteries_occurrences.csv', csv([H, ...F.filter(o => REUSE(o.lic) && o.t).map(o => [link(o), o.k == 'dna' ? 'MaterialSample' : o.src ? '' : 'HumanObservation', o.t.n, o.t.r, o.t.f, o.t.uk, o.d, o.lat, o.lon, 'WGS84', o.acc || '', 'UA', D.cem[o.c].oblast + ' область', D.cem[o.c].name, D.cem[o.c].id, D.users[o.u][1], ['research', 'needs_id', 'casual', ''][o.q], o.cap ? 'cultivated' : '', o.lic.toUpperCase(), o.t.rb, o.qty, o.ev, o.src ? o.set.t : 'iNaturalist', o.src ? o.set.doi : ''])]), 'text/csv'];
+  },
+  mat() {
+    const cs = [...new Set(F.map(o => o.c))].sort((a, b) => a - b), sp = species(F.filter(o => o.t && o.t.sp)).sort((a, b) => a.k.localeCompare(b.k));
+    return ['cemeteries_species_matrix.csv', csv([['scientificName', ...cs.map(c => D.cem[c].id + ' ' + D.cem[c].name)], ...sp.map(e => [e.k, ...cs.map(c => +e.c.has(c))])]), 'text/csv'];
+  },
+  geo: () => ['cemeteries.geojson', JSON.stringify({ type: 'FeatureCollection', features: ST.filter(s => !S.obl || s.c.oblast == S.obl).map(s => ({ type: 'Feature', properties: { id: s.c.id, name: s.c.name, oblast: s.c.oblast, area_ha: s.c.ha, species: s.sp, records: s.n, redbook_species: s.rb }, geometry: { type: 'Polygon', coordinates: [s.c.ring] } })) }), 'application/geo+json']
+};
+async function save(k) {
+  const [filename, data, type] = FILES[k](), msg = $('dlmsg');
+  try {
+    if (window.claude && claude.use) { const d = await claude.use('downloads'); if (!d) throw 0; await d.save({ filename, data }); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    msg.textContent = 'Файл готовий: ' + filename;
+  } catch (e) { msg.textContent = 'Файл не збережено. Спробуйте ще раз або відкрийте портал на власному хостингу.'; }
+}
+
+// ---------- Події ----------
+const opt = (a, all) => `<option value="">${all}</option>` + a.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+const uniq = a => [...new Set(a)].filter(Boolean).sort(), ys = uniq(O.map(o => o.y)).map(y => [y, y]);
+$('f-obl').innerHTML = opt(uniq(D.cem.map(c => c.oblast)).map(x => [x, x]), 'Усі області');
+$('f-g').innerHTML = opt(uniq(D.taxa.map(t => t.g)).map(x => [x, x]), 'Усі групи');
+$('f-y1').innerHTML = opt(ys, 'Від'); $('f-y2').innerHTML = opt(ys, 'До');
+$('f-u').innerHTML = opt(D.users.map((u, i) => [i, u[1], u[0]]).filter(u => u[2]).sort((a, b) => a[1].localeCompare(b[1], 'uk')), 'Усі спостерігачі');
+$('meta').textContent = `Дані станом на ${D.meta.updated.split('-').reverse().join('.')}: ${O.filter(o => !o.src).length} спостережень iNaturalist і ${O.filter(o => o.src).length} записів GBIF, ${D.cem.length} контурів.`;
+$('sets').innerHTML = [...D.sets].sort((a, b) => b.n - a.n).map(x => `<li>${esc(x.cite)} <span class="hint">(${pl(x.n, 'запис', 'записи', 'записів')}, ${esc(x.lic)})</span></li>`).join('').replace(/https:\/\/doi\.org\/[\w./-]*\w/g, u => `<a href="${u}">${u}</a>`);
+for (const k in KEYS) $('f-' + k).addEventListener('change', e => { S[k] = e.target.type == 'checkbox' ? e.target.checked : e.target.value; S.n = 60; render(); });
+$('s-q').addEventListener('input', e => { S.text = e.target.value; S.n = 60; render(); });
+document.addEventListener('change', e => { const k = e.target.dataset.src; if (!k) return; S.src = Object.keys(SRC).filter(x => x == k ? e.target.checked : S.src.includes(x)); S.n = 60; render(); $('src-' + k).focus(); });
+$('home').onclick = () => { if (S.cem >= 0) pick(S.cem); else home(); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.t) { S.tab = d.t; S.n = 60; render(); document.querySelector('aside').scrollTop = 0; }
+  else if (d.c) pick(+d.c);
+  else if (d.s) { S.sp = S.sp == d.s ? '' : d.s; if (S.cem < 0) home(); render(); }
+  else if (d.g) { S.grp = d.g; S.cem = O.find(o => o.grp == d.g).c; S.tab = 'spc'; S.n = 60; map.closePopup(); render(); }
+  else if (d.m) { const m = +d.m; S.months = S.months.includes(m) ? S.months.filter(x => x != m) : [...S.months, m].sort((a, b) => a - b); render(); }
+  else if (d.b) setBase(d.b);
+  else if (d.dl) save(d.dl);
+  else if ('more' in d) { S.n += 60; render(); }
+  else if (d.o) { const o = O.find(x => x.id == d.o); map.setView([o.lat, o.lon], 17, { animate: false }); L.popup(POP).setLatLng([o.lat, o.lon]).setContent(popup(o)).openOn(map); }
+  else if (d.x) {
+    if (d.x == 'all') { Object.assign(S, KEYS, { sp: '', months: [], grp: '', src: ['inat', 'flora', 'oth'] }); if (S.cem >= 0) return pick(S.cem); }
+    else if (d.x == 'cem') return pick(S.cem);
+    else if (d.x == 'src') S.src = ['inat', 'flora', 'oth'];
+    else S[d.x] = d.x == 'months' ? [] : d.x == 'w' ? false : '';
+    render();
+  }
+});
+const recolour = () => { for (const k of ['iris', 'rb', 'al', 'bg', 'ink']) C[k] = css('--' + k); };
+const fromHash = () => { const i = D.cem.findIndex(c => c.id == location.hash.slice(1)); if (i >= 0 && i != S.cem) pick(i); };
+const start = saved => {
+  Object.assign(S, saved || {}); $('s-q').value = S.text; recolour(); home(); render(); setBase(S.base);
+  map.on('zoomend', onZoom); if (S.cem >= 0) zoomTo(S.cem); fromHash(); addEventListener('hashchange', fromHash);
+  const re = () => { recolour(); drawMap(); };
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', re);
+  new MutationObserver(re).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  let first = 1; new ResizeObserver(() => { map.invalidateSize(); if (first-- > 0 && S.cem < 0) home(); }).observe($('map'));
+};
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => S);
+hot && hot.ready ? hot.ready(start) : start(hot && hot.data);
+}

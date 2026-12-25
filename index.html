@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Старі цвинтарі степу</title>
+<meta name="claude:search" content="Interactive biodiversity portal in Ukrainian: a map of old cemeteries on the Right Bank of the Dnipro in southern Ukraine with iNaturalist observations and GBIF records. A person picks a cemetery, filters by data source, species, Red Book status, month and quality, browses species and records, and exports CSV or GeoJSON. Purple header, side tabs, map with outlines and points. Also known as: geoportal, цвинтарі, степова флора.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Old+Standard+TT:wght@700&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Старі цвинтарі степу</h1>
+  <p>Біорізноманіття цвинтарів правобережного злакового степу</p>
+</header>
+<main>
+  <nav id="tabs" aria-label="Розділи">
+    <button data-t="cem">Цвинтарі</button><button data-t="flt">Фільтри</button><button data-t="spc">Види</button><button data-t="rec">Записи</button><button data-t="dl">Дані</button><button data-t="inf">Про&nbsp;проєкт</button>
+  </nav>
+  <aside>
+    <div id="sum" aria-live="polite">Завантаження даних…</div>
+    <section id="p-cem"></section>
+    <section id="p-flt" hidden>
+      <span class="lab">Джерело даних</span><div id="srcs"></div>
+      <label for="f-obl">Область</label><select id="f-obl"></select>
+      <label for="f-g">Група</label><select id="f-g"></select>
+      <label for="f-st">Статус виду</label>
+      <select id="f-st"><option value="">Усі види</option><option value="rb">Червона книга України</option><option value="al">Чужорідні (за iNaturalist)</option></select>
+      <span class="lab" id="mlab">Місяць спостереження</span><div id="months" role="group" aria-labelledby="mlab"></div><p class="hint">Списки GBIF без точної дати сюди не входять.</p>
+      <span class="lab">Рік</span><div class="two"><select id="f-y1" aria-label="Від року"></select><select id="f-y2" aria-label="До року"></select></div>
+      <label for="f-q">Якість визначення (iNaturalist)</label>
+      <select id="f-q"><option value="">Усі</option><option value="0">Дослідницький рівень</option><option value="1">Потребує визначення</option><option value="2">Казуальні</option><option value="3">Без оцінки (GBIF)</option></select>
+      <label for="f-u">Спостерігач (iNaturalist)</label><select id="f-u"></select>
+      <label class="chk" for="f-w"><input type="checkbox" id="f-w"> Без культивованих особин</label>
+    </section>
+    <section id="p-spc" hidden><label for="s-q">Пошук виду або родини</label><input id="s-q" type="search" placeholder="Stipa, ковила, Poaceae"><div id="splist"></div></section>
+    <section id="p-rec" hidden></section>
+    <section id="p-dl" hidden>
+      <h2>Завантажити</h2><p>Файли містять лише те, що зараз відібрано фільтрами.</p>
+      <button class="big" data-dl="dwc">Спостереження, CSV<small>назви колонок за Darwin Core</small></button>
+      <button class="big" data-dl="mat">Матриця вид × цвинтар, CSV<small>0/1, види в рядках, готово для vegan</small></button>
+      <button class="big" data-dl="geo">Полігони, GeoJSON<small>контури з кількістю видів і записів</small></button>
+      <p id="dlmsg" role="status"></p>
+      <p>Записи, автори яких не дозволили повторне використання, показані на мапі, але до CSV зі спостереженнями не потрапляють.</p>
+    </section>
+    <section id="p-inf" hidden>
+      <h2>Навіщо цвинтарі</h2>
+      <p>У степовій зоні та на межі з лісостепом старі цвинтарі, разом із терасами, ярами й балками, часто є останніми осередками степового покриву. Вони є майже в кожному населеному пункті, невеликі за площею та по-різному збережені.</p>
+      <p><a href="https://www.inaturalist.org/projects/old-cemeteries-of-the-right-bank-of-dnipro-grass-steppe-distirct">Проєкт на iNaturalist</a> веде Надія Скобель. Щоб додати знахідку, досить сфотографувати рослину на цвинтарі й завантажити фото в iNaturalist.</p>
+      <h2>Підтримка</h2>
+      <p>Проєкт «Saving steppe biodiversity in cultural heritage sites (old cemeteries): a citizen science tool for mapping in Ukraine» здійснюється за підтримки Європейського Союзу в рамках Стипендіальної програми для лідерів громадянського суспільства країн Східного партнерства. Матеріал відображає позицію автора і не обов’язково відображає позицію Європейського Союзу.</p>
+      <h2>Дані та обмеження</h2>
+      <p id="meta"></p>
+      <p>iNaturalist взято напряму, тому його копію в GBIF вилучено. Флористичні списки GBIF мають одну координату на весь цвинтар, на мапі це квадрат із кількістю видів. З інших наборів GBIF узято записи в межах цвинтаря з точністю до 100 м. ДНК ґрунтових грибів вимкнено за замовчуванням, бо проби є лише з двох цвинтарів. Контури з API iNaturalist спрощені, тому кожен запис прив’язано до найближчого цвинтаря. Кількість видів залежить від зусиль спостерігачів і не є повною інвентаризацією. Підвиди зведено до видів.</p>
+      <p>Червона книга: переліки <a href="https://doi.org/10.48580/ddg4t">рослин і грибів</a> та <a href="https://doi.org/10.48580/d4ft2">тварин</a> (Prylutskyi та ін., CC0). Серед записів є й культивовані рослини. Чужорідність: за iNaturalist для України, перелік неповний.</p>
+      <h2>Набори даних GBIF</h2><ul id="sets"></ul>
+      <p>Базова мапа: Natural Earth. Мапа: Leaflet. Фото належать їхнім авторам, ліцензію вказано біля кожного.</p>
+    </section>
+  </aside>
+  <div id="mapbox">
+    <div id="map"></div>
+    <div id="bases" role="group" aria-label="Підкладка" hidden></div>
+    <button id="home">Усі цвинтарі</button>
+    <div id="leg"></div>
+  </div>
+</main>
+<script src="vendor/leaflet.js"></script>
+<script src="data/base.js"></script>
+<script src="data/data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
