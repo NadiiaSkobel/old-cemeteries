@@ -23,7 +23,7 @@ const tags = (t, c) => [t.rb && ['rb', 'Червона книга України
   t.rg && (c == null ? ['rg', 'Регіональні переліки: ' + [...t.rg].map(x => OBL[x]).join(', ')] : t.rg.includes(D.cem[c].oblast[0]) && ['rg', D.cem[c].oblast + ' обл.: регіональний перелік']),
   t.tr && ['tr', 'Трансформер'], t.iv && ['iv', 'Інвазійний'], t.ar && ['', t.ar]].filter(Boolean).map(([k, n]) => `<span class="tag ${k}">${esc(n)}</span>`).join('');
 const KEYS = { obl: '', g: '', st: '', y1: '', y2: '', q: '', u: '', w: false };
-const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', met: 'sp', ...KEYS };
+const S = { tab: 'cem', cem: -1, sp: '', text: '', months: [], n: 60, base: 'auto', src: ['inat', 'flora', 'oth'], grp: '', met: 'sp', th: '', ...KEYS };
 let F = O;
 
 const pass = (o, skip) =>
@@ -40,8 +40,10 @@ L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoo
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 map.attributionControl.setPrefix(false).addAttribution('<a href="https://www.inaturalist.org">iNaturalist</a> · <a href="https://www.gbif.org">GBIF</a> · Natural Earth');
 map.createPane('base').style.zIndex = 150;
+map.createPane('rel').style.zIndex = 140;
+map.createPane('theme').style.zIndex = 220;
 map.createPane('bord').style.zIndex = 250;
-const svg = L.svg({ pane: 'base' }), svg2 = L.svg({ pane: 'bord' }), cv = L.canvas({ tolerance: 6 });
+const svg = L.svg({ pane: 'base' }), svg2 = L.svg({ pane: 'bord' }), svgT = L.svg({ pane: 'theme' }), cv = L.canvas({ tolerance: 6 });
 const gj = (g, style, r = svg) => L.geoJSON(g, { interactive: false, renderer: r, pane: r == svg ? 'base' : 'bord', style });
 const land = L.layerGroup([
   gj(B.land, { fillColor: 'var(--oth)', fillOpacity: 1, color: 'var(--bord)', weight: .7 }),
@@ -53,6 +55,36 @@ const border = gj(B.ua, { fill: false, color: 'var(--ink)', weight: 1.3, opacity
 // Усі обласні центри, Сімферополь і Кривий Ріг
 const cities = L.layerGroup([['Рівне', 50.62, 26.25], ['Хмельницький', 49.42, 26.99], ['Вінниця', 49.23, 28.47], ['Тернопіль', 49.55, 25.59], ['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1], ['Дніпро', 48.46, 35.04], ['Донецьк', 48, 37.8], ['Житомир', 50.25, 28.66], ['Запоріжжя', 47.84, 35.14], ['Івано-Франківськ', 48.92, 24.71], ['Кропивницький', 48.51, 32.26], ['Луганськ', 48.57, 39.31], ['Луцьк', 50.75, 25.33], ['Львів', 49.84, 24.03], ['Полтава', 49.59, 34.55], ['Суми', 50.91, 34.8], ['Ужгород', 48.62, 22.29], ['Харків', 49.99, 36.23], ['Черкаси', 49.44, 32.06], ['Чернівці', 48.29, 25.94], ['Чернігів', 51.49, 31.29], ['Кривий Ріг', 47.91, 33.39]]
   .map(([n, a, b]) => L.marker([a, b], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'city', html: `<span>${n}</span>`, iconSize: null, iconAnchor: [3, 7] }) })));
+
+// ---------- Тематичні шари ----------
+const LY = window.LAYERS || {}, THEME = {
+  bohn: window.BOHN && { t: 'Рослинність (Bohn et al.)', d: window.BOHN, cr: 'Bohn et al. 2003, BfN' },
+  biome: { t: 'Біоми (Loidi, Vynokurov)', d: LY.biome, cr: '<a href="https://doi.org/10.3897/VCS.99167">Loidi et al. 2023</a>' },
+  phyto: { t: 'Фітогеографічні райони', d: LY.phyto, cr: '<a href="https://doi.org/10.5281/zenodo.14453297">Гелюта 1989</a>' },
+  relief: { t: 'Висоти над рівнем моря', cr: 'Рельєф: SRTM, GMTED2010, ETOPO1 (Tilezen)' }
+};
+const themeLayer = {};
+function theme(k) {
+  if (S.th && themeLayer[S.th]) themeLayer[S.th].remove();
+  S.th = k; const T = THEME[k]; $('theme').value = k; $('map').classList.toggle('rel', k == 'relief');
+  if (T) {
+    themeLayer[k] = themeLayer[k] || (k == 'relief'
+      ? L.imageOverlay('data/relief.jpg', [[43.06888777, 21.09375], [53.33087298, 42.1875]], { pane: 'rel', attribution: T.cr })
+      : L.layerGroup(T.d.map(x => L.geoJSON(x.g, { interactive: false, renderer: svgT, pane: 'theme', attribution: T.cr, style: { fillColor: x.h, fillOpacity: 1, color: '#fff', weight: .6 } }))));
+    themeLayer[k].addTo(map);
+  }
+  onZoom();
+}
+const inRing = (x, y, g) => g.reduce((k, a, i) => { const b = g[(i || g.length) - 1]; return (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !k : k; }, false);
+const hitTheme = ll => S.th && THEME[S.th].d && THEME[S.th].d.find(x => (x.g.type == 'Polygon' ? [x.g.coordinates] : x.g.coordinates).some(p => inRing(ll.lng, ll.lat, p[0]) && !p.slice(1).some(h => inRing(ll.lng, ll.lat, h))));
+map.on('click', e => { const x = hitTheme(e.latlng); if (x) L.popup(POP).setLatLng(e.latlng).setContent(`<p><b>${esc(S.th == 'phyto' ? x.u : x.c + (x.u ? '. ' + x.u : ''))}</b></p>${x.z ? `<p>${esc(x.z)}</p>` : x.n != x.u ? `<p lang="en">${esc(x.n)}</p>` : ''}`).openOn(map); });
+function themeKey() {
+  if (!S.th) return '';
+  if (S.th == 'relief') return `<b>Висота, м</b><div class="ramp"></div><div class="rl"><span>0</span><span>100</span><span>200</span><span>500</span><span>2000</span></div>`;
+  const b = map.getBounds(), see = x => (x.g.type == 'Polygon' ? [x.g.coordinates] : x.g.coordinates).some(p => { const X = p[0].map(q => q[0]), Y = p[0].map(q => q[1]); return Math.max(...X) > b.getWest() && Math.min(...X) < b.getEast() && Math.max(...Y) > b.getSouth() && Math.min(...Y) < b.getNorth(); });
+  const v = THEME[S.th].d.filter(x => x.u && see(x)).sort((a, b) => /^M/.test(b.c) - /^M/.test(a.c) || /причорн/i.test(b.z || '') - /причорн/i.test(a.z || '') || 0);
+  return `<b>${THEME[S.th].t}</b><div class="tk">${v.map(x => `<div><i style="background:${x.h};border-radius:2px"></i><span>${esc(S.th == 'bohn' ? x.c + ' ' + x.u : x.u)}</span></div>`).join('')}</div><span class="hint">Натисніть на мапу, щоб побачити одиницю.</span>`;
+}
 
 const TILE = {
   sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Знімки: Esri, Maxar, Earthstar Geographics'],
@@ -108,7 +140,7 @@ function popup(o) {
   }
   return el;
 }
-const POP = { minWidth: 220, autoPanPaddingTopLeft: [10, 20], autoPanPaddingBottomRight: [150, 10] };
+const POP = { minWidth: 220, autoPanPaddingTopLeft: [10, 66], autoPanPaddingBottomRight: [150, 10] };
 
 function drawMap() {
   shapes.clearLayers(); dots.clearLayers();
@@ -133,7 +165,7 @@ function drawMap() {
   const lg = close
     ? dot('iris', 'Знахідка iNaturalist') + dot('rb', 'Червона книга України') + dot('rg', 'Інший охоронюваний') + dot('al', 'Інвазійний') + dot('tr', 'Трансформер') + '<div><i class="sq"></i>Список GBIF, кількість видів</div>'
     : dot(MET[S.met][2], MET[S.met][0]) + `<span class="hint">Більше коло: ${S.met == 'age' ? 'старіший цвинтар' : S.met == 'ha' ? 'більша площа' : 'більше видів'}</span>`;
-  const was = $('leg').firstElementChild; $('leg').innerHTML = `<details${(was ? was.open : innerWidth > 860) ? ' open' : ''}><summary>Легенда</summary>${lg}</details>`;
+  const was = $('leg').firstElementChild; $('leg').innerHTML = `<details${(was ? was.open : innerWidth > 860) ? ' open' : ''}><summary>Легенда</summary>${lg}${themeKey()}</details>`;
 }
 // Підписи міст: праворуч, ліворуч, над або під точкою; якщо місця немає, лишається сама точка
 function labels() {
@@ -145,7 +177,7 @@ function labels() {
 let wasNear;
 function onZoom() {
   const n = near(), photo = online && (S.base == 'sat' || S.base == 'osm');
-  $('map').classList.toggle('near', n);
+  $('map').classList.toggle('near', n); $('map').classList.toggle('photo', photo || n && online && S.base == 'auto');
   const show = (l, on) => on ? l.addTo(map) : l.remove();
   show(land, !n && !photo); show(border, !n); show(cities, !n && !photo);
   $('map').classList.toggle('far', map.getZoom() < 6.5); labels(); drawMap(); wasNear = n;
@@ -164,8 +196,9 @@ const five = v => v === undefined ? '' : +v ? v + ' з 5' : 'немає';
 function site(s) {
   const i = s.c.i || {}, yes = v => v === undefined ? '' : +v ? 'так' : 'ні';
   const list = k => [...spSet(F2.filter(o => o.c == s.i && is(o, k)))].sort().map(n => `<button class="lnk" data-s="${esc(n)}">${esc(n)}</button>`).join(', ');
-  const rows = [['Засновано', i.year], ['Площа', i.area_ha && i.area_ha + ' га'], ['Розташування', { village: 'село', city: 'місто' }[i.type]], ['Є курган', yes(i.kurgan)], ['На схилі', yes(i.slope)], ['Степ у радіусі 1 км', i.steppe1km_ha && i.steppe1km_ha + ' га'],
+  const rows = [['Засновано', i.year], ['Площа', i.area_ha && i.area_ha + ' га'], ['Розташування', { village: 'село', city: 'місто' }[i.type]], ['Є курган', yes(i.kurgan)], ['Висота', i.elev_m && i.elev_m + ' м'], ['На схилі', yes(i.slope)], ['Степ у радіусі 1 км', i.steppe1km_ha && i.steppe1km_ha + ' га'],
     ['Діючі поховання', yes(i.active)], ['Догляд', five(i.care)], ['Косіння', five(i.mowing)], ['Вирубування чагарників', five(i.shrubcut)], ['Заліснення', five(i.trees)], ['Засмічення', five(i.litter)], ['Перепоховання', five(i.reburials)], ['Випас', yes(i.grazing)], ['Пожежі', yes(i.burning)],
+    ...((LY.site || {})[s.c.id] ? (([v, n, b, f]) => [['Природна рослинність', v + ' (Bohn et al.)'], ['Біом', b], ['Фітогеографічний район', f]])(LY.site[s.c.id]) : []),
     ['Ґрунт', i.soil], ['Гумус', i.humus && i.humus + ' %'], ['pH', i.ph]].filter(r => r[1]);
   const idx = [['IS', 'синантропізації'], ['IAp', 'апофітизації'], ['IAn', 'антропофітизації'], ['IArch', 'археофітизації'], ['IKen', 'кенофітизації'], ['IM', 'модернізації']].filter(r => i[r[0]] !== undefined);
   const sec = (k, v, n) => { const l = list(k); return l ? `<h3><span class="tag ${v}">${n}: ${s[k]}</span></h3><p class="sps">${l}</p>` : ''; };
@@ -252,6 +285,9 @@ $('s-q').addEventListener('input', e => { S.text = e.target.value; S.n = 60; ren
 document.addEventListener('change', e => { const k = e.target.dataset.src; if (!k) return; S.src = Object.keys(SRC).filter(x => x == k ? e.target.checked : S.src.includes(x)); S.n = 60; render(); $('src-' + k).focus(); });
 $('metric').innerHTML = Object.entries(MET).map(([k, m]) => `<option value="${k}">${m[0]}</option>`).join('');
 $('metric').onchange = e => { S.met = e.target.value; render(); };
+$('theme').innerHTML = '<option value="">Без тематичного шару</option>' + Object.entries(THEME).filter(x => x[1]).map(([k, x]) => `<option value="${k}">${x.t}</option>`).join('');
+$('theme').onchange = e => theme(e.target.value);
+map.on('moveend', () => { if (S.th && S.th != 'relief') drawMap(); });
 $('home').onclick = () => { if (S.cem >= 0) pick(S.cem); else home(); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -275,7 +311,7 @@ document.addEventListener('click', e => {
 const recolour = () => { for (const k of ['iris', 'rb', 'rg', 'al', 'tr', 'bg', 'ink']) C[k] = css('--' + k); };
 const fromHash = () => { const i = D.cem.findIndex(c => c.id == location.hash.slice(1)); if (i >= 0 && i != S.cem) pick(i); };
 const start = saved => {
-  Object.assign(S, saved || {}); $('s-q').value = S.text; recolour(); home(); render(); setBase(S.base);
+  Object.assign(S, saved || {}); $('s-q').value = S.text; recolour(); home(); render(); setBase(S.base); if (S.th) theme(S.th);
   map.on('zoomend', onZoom); if (S.cem >= 0) zoomTo(S.cem); fromHash(); addEventListener('hashchange', fromHash);
   const re = () => { recolour(); drawMap(); };
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', re);
