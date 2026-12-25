@@ -25,8 +25,8 @@ DNA = {"341e5878-1075-40ac-bc52-b0fd7f693cb7", "c03d4cf1-b067-44d2-a5bc-5f147d80
 MAX_UNC_M = 100            # для решти наборів GBIF: гірша точність не береться
 # Помилки довготи в наборі bfuu93 (Шестірня): 18.29 і 3.29 замість 33.29
 FIX_LON = {"OCUA11x": 33.290879, "OCUA11NW": 33.290757}
-# Синоніми, яких iNaturalist не розпізнає сам: назва GBIF -> назва iNaturalist
-SYN = {"Sinapis arvensis": "Mutarda arvensis", "Centaurea adpressa": "Centaurea scabiosa adpressa", "Ficaria calthifolia": "Ficaria verna calthifolia"}
+# Виправлення назв і синоніми, яких iNaturalist не розпізнає сам: назва GBIF -> назва iNaturalist
+SYN = {"Salvia revoluta": "Salvia revelata", "Koeleria pyramidata": "Koeleria macrantha", "Sinapis arvensis": "Mutarda arvensis", "Centaurea adpressa": "Centaurea scabiosa adpressa", "Ficaria calthifolia": "Ficaria verna calthifolia"}
 TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "data"
 API = "https://api.inaturalist.org/v1/"
@@ -168,6 +168,10 @@ def main():
     names = list(csv.DictReader(open(TOOLS / "cemeteries.csv", encoding="utf-8-sig")))
     redbook = {l.strip() for l in open(TOOLS / "redbook.txt", encoding="utf-8") if l.strip() and l[0] != "#"}
 
+    status = list(csv.DictReader(open(TOOLS / "species_status.csv", encoding="utf-8-sig")))
+    split = {x["name"] for x in status if x["split"] == "1"}      # назви, які GBIF зливає з видом іншого статусу
+    info = {x["id"]: x for x in csv.DictReader(open(TOOLS / "cemeteries_info.csv", encoding="utf-8-sig"))}
+
     cem = []
     for r in rings:
         lon, lat = centre(r)
@@ -175,7 +179,8 @@ def main():
         near = math.hypot(*[a - b for a, b in zip(to_m(lon, lat), to_m(float(n["lon"]), float(n["lat"])))]) < 400
         cem.append(dict(id=n["id"] if near else f"N{len(cem) + 1}", name=n["name"] if near else "Без назви",
                         oblast=n["oblast"] if near else "", ha=round(area_ha(r), 2),
-                        lon=round(lon, 5), lat=round(lat, 5), ring=[[round(x, 6), round(y, 6)] for x, y in r]))
+                        lon=round(lon, 5), lat=round(lat, 5), ring=[[round(x, 6), round(y, 6)] for x, y in r],
+                        i={k: v for k, v in info.get(n["id"], {}).items() if near and v != "" and k not in ("id", "name", "species", "protected")}))
 
     obs = observations()
     tx = taxa({o["taxon"]["id"] for o in obs if o.get("taxon")})
@@ -252,11 +257,13 @@ def main():
                              lic=re.sub(r".*/licenses/([\w-]+)/([\d.]+).*", r"CC-\1", m.get("license") or "").upper()))
         sp = o.get("species") or ""
         own = o.get("canonicalName") or re.sub(r"\s+[(A-Z].*", "", o.get("scientificName") or "") or "Не визначено"
+        if own in split:
+            sp = own
         dup = (k, o.get("eventID"), lat := o["decimalLatitude"], o.get("eventDate"), sp or own)
         if k in DNA and dup in seen:        # різні OTU того самого таксона в пробі рахуємо один раз
             continue
         seen.add(dup)
-        t = tx.get(ids.get(sp)) if k not in DNA else None
+        t = tx.get(ids.get(sp)) if k not in DNA and own not in split else None
         if t:
             ti = taxon(dict(taxon=dict(id=t["id"])))
             if sp in redbook:
@@ -283,6 +290,26 @@ def main():
         m = re.search(r"inaturalist-open-data.*photos/(\d+)/\w+\.(\w+)", ph.get("square_url") or "")
         if ti not in thumbs and m and ph.get("license_code"):
             thumbs[ti] = (0, m.group(1) + "." + m.group(2), (ph.get("attribution_name") or "iNaturalist") + ", " + ph["license_code"].upper().replace("CC-", "CC "))
+
+    # ---------- Статуси видів із tools/species_status.csv ----------
+    by = defaultdict(list)
+    for x in status:
+        for y in [x["name"]] if x["split"] == "1" else x["portal"].split("|"):
+            by[y].append(x)
+    for x in T:
+        v = by.get(x["sp"], [])
+        any1 = lambda k: int(any(y[k] == "1" for y in v))
+        x["rb"] = int(x["rb"] or any1("rb"))
+        x["be"] = any1("bern")
+        x["rg"] = "".join(c for c, k in zip("ДХМО", ("dnipro", "kherson", "mykolaiv", "odesa")) if any1(k))
+        x["iv"] = max([int(y["inv"]) for y in v] or [0], key=lambda n: (n > 0, -n))      # 1 важливіше за 2
+        x["tr"], x["hs"] = any1("tr"), any1("hs")
+        if v:
+            x["al"] = any1("alien")
+            x["ar"] = v[0]["arrival"]
+            x["sy"] = ", ".join(y["name"] for y in v if y["name"] != x["sp"])
+            if x["r"] == "species":
+                x["uk"] = v[0]["uk"] or x["uk"]
 
     # ---------- 3. Мініатюри в одному файлі (спрайт 24 колонки x 75 px) ----------
     try:

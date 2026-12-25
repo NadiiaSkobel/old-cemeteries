@@ -332,7 +332,6 @@
 "Knautia arvensis": 129115,
 "Koeleria cristata": 57183,
 "Koeleria macrantha": 57183,
-"Koeleria pyramidata": 288251,
 "Koelreuteria paniculata": 58320,
 "Kuettlingeria albolutescens": 1285370,
 "Laburnum anagyroides": 51810,
@@ -526,7 +525,6 @@
 "Salvia aethiopis": 78964,
 "Salvia nemorosa": 168387,
 "Salvia nutans": 168388,
-"Salvia revoluta": 1549822,
 "Salvia sclarea": 168396,
 "Sambucus nigra": 765394,
 "Saponaria officinalis": 56154,
@@ -693,5 +691,7 @@
 "Sinapis arvensis": 1562069,
 "Syringa chinensis": 1456831,
 "Verbascum divaricatum": 1600062,
-"Viola williamsii": 1446403
+"Viola williamsii": 1446403,
+"Koeleria pyramidata": 57183,
+"Salvia revoluta": 1455849
 }
