@@ -172,11 +172,19 @@ def main():
     split = {x["name"] for x in status if x["split"] == "1"}      # назви, які GBIF зливає з видом іншого статусу
     info = {x["id"]: x for x in csv.DictReader(open(TOOLS / "cemeteries_info.csv", encoding="utf-8-sig"))}
 
+    # виправлені контури (OpenStreetMap); якщо є cemeteries.kml, він головний
+    fix, fx = {}, TOOLS / "cemeteries_osm.geojson"
+    if fx.exists() and not (TOOLS / "cemeteries.kml").exists():
+        fix = {f["properties"]["id"]: f["geometry"]["coordinates"][0] for f in json.loads(fx.read_text(encoding="utf-8"))["features"]}
+
     cem = []
     for r in rings:
         lon, lat = centre(r)
         n = min(names, key=lambda k: math.hypot(*[a - b for a, b in zip(to_m(lon, lat), to_m(float(k["lon"]), float(k["lat"])))]))
         near = math.hypot(*[a - b for a, b in zip(to_m(lon, lat), to_m(float(n["lon"]), float(n["lat"])))]) < 400
+        if near and n["id"] in fix:
+            r = fix[n["id"]]
+            lon, lat = (min(p[0] for p in r) + max(p[0] for p in r)) / 2, (min(p[1] for p in r) + max(p[1] for p in r)) / 2
         cem.append(dict(id=n["id"] if near else f"N{len(cem) + 1}", name=n["name"] if near else "Без назви",
                         oblast=n["oblast"] if near else "", ha=round(area_ha(r), 2),
                         lon=round(lon, 5), lat=round(lat, 5), ring=[[round(x, 6), round(y, 6)] for x, y in r],
