@@ -52,8 +52,8 @@ const land = L.layerGroup([
   gj(B.riv, { color: 'var(--riv)', weight: 1.2 }),
   gj(B.lak, { fillColor: 'var(--riv)', fillOpacity: 1, stroke: false })]);
 const border = gj(B.ua, { fill: false, color: 'var(--ink)', weight: 1.3, opacity: .7 }, svg2);
-// Усі обласні центри, Сімферополь і Кривий Ріг
-const cities = L.layerGroup([['Рівне', 50.62, 26.25], ['Хмельницький', 49.42, 26.99], ['Вінниця', 49.23, 28.47], ['Тернопіль', 49.55, 25.59], ['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1], ['Дніпро', 48.46, 35.04], ['Донецьк', 48, 37.8], ['Житомир', 50.25, 28.66], ['Запоріжжя', 47.84, 35.14], ['Івано-Франківськ', 48.92, 24.71], ['Кропивницький', 48.51, 32.26], ['Луганськ', 48.57, 39.31], ['Луцьк', 50.75, 25.33], ['Львів', 49.84, 24.03], ['Полтава', 49.59, 34.55], ['Суми', 50.91, 34.8], ['Ужгород', 48.62, 22.29], ['Харків', 49.99, 36.23], ['Черкаси', 49.44, 32.06], ['Чернівці', 48.29, 25.94], ['Чернігів', 51.49, 31.29], ['Кривий Ріг', 47.91, 33.39]]
+// Усі обласні центри та Сімферополь
+const cities = L.layerGroup([['Рівне', 50.62, 26.25], ['Хмельницький', 49.42, 26.99], ['Вінниця', 49.23, 28.47], ['Тернопіль', 49.55, 25.59], ['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1], ['Дніпро', 48.46, 35.04], ['Донецьк', 48, 37.8], ['Житомир', 50.25, 28.66], ['Запоріжжя', 47.84, 35.14], ['Івано-Франківськ', 48.92, 24.71], ['Кропивницький', 48.51, 32.26], ['Луганськ', 48.57, 39.31], ['Луцьк', 50.75, 25.33], ['Львів', 49.84, 24.03], ['Полтава', 49.59, 34.55], ['Суми', 50.91, 34.8], ['Ужгород', 48.62, 22.29], ['Харків', 49.99, 36.23], ['Черкаси', 49.44, 32.06], ['Чернівці', 48.29, 25.94], ['Чернігів', 51.49, 31.29]]
   .map(([n, a, b]) => L.marker([a, b], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'city', html: `<span>${n}</span>`, iconSize: null, iconAnchor: [3, 7] }) })));
 
 // ---------- Тематичні шари ----------
@@ -61,6 +61,7 @@ const LY = window.LAYERS || {}, THEME = {
   bohn: window.BOHN && { t: 'Рослинність (Bohn et al.)', d: window.BOHN, cr: 'Bohn et al. 2003, BfN' },
   biome: { t: 'Біоми (Loidi, Vynokurov)', d: LY.biome, cr: '<a href="https://doi.org/10.3897/VCS.99167">Loidi et al. 2023</a>' },
   phyto: { t: 'Фітогеографічні райони', d: LY.phyto, cr: '<a href="https://doi.org/10.5281/zenodo.14453297">Гелюта 1989</a>' },
+  prot: window.PROTECTED && { t: 'ПЗФ і Смарагдова мережа', d: window.PROTECTED.d, cr: 'ПЗФ: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, Смарагдова мережа: CoE/EEA' },
   relief: { t: 'Висоти над рівнем моря', cr: 'Рельєф: SRTM, GMTED2010, ETOPO1 (Tilezen)' }
 };
 const themeLayer = {};
@@ -76,11 +77,12 @@ function theme(k) {
   onZoom();
 }
 const inRing = (x, y, g) => g.reduce((k, a, i) => { const b = g[(i || g.length) - 1]; return (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !k : k; }, false);
-const hitTheme = ll => S.th && THEME[S.th].d && THEME[S.th].d.find(x => (x.g.type == 'Polygon' ? [x.g.coordinates] : x.g.coordinates).some(p => inRing(ll.lng, ll.lat, p[0]) && !p.slice(1).some(h => inRing(ll.lng, ll.lat, h))));
-map.on('click', e => { const x = hitTheme(e.latlng); if (x) L.popup(POP).setLatLng(e.latlng).setContent(`<p><b>${esc(S.th == 'phyto' ? x.u : x.c + (x.u ? '. ' + x.u : ''))}</b></p>${x.z ? `<p>${esc(x.z)}</p>` : x.n != x.u ? `<p lang="en">${esc(x.n)}</p>` : ''}`).openOn(map); });
+const hitTheme = ll => S.th && THEME[S.th].d && THEME[S.th].d.filter(x => (x.g.type == 'Polygon' ? [x.g.coordinates] : x.g.coordinates).some(p => inRing(ll.lng, ll.lat, p[0]) && !p.slice(1).some(h => inRing(ll.lng, ll.lat, h))));
+map.on('click', e => { const v = hitTheme(e.latlng) || [], x = v[0]; if (x) L.popup(POP).setLatLng(e.latlng).setContent(S.th == 'prot' ? v.map(y => `<p><b>${esc(y.u)}</b><br>${esc(y.z)}${y.c ? ', ' + esc(y.c) : ''}</p>`).join('') : `<p><b>${esc(S.th == 'phyto' ? x.u : x.c + (x.u ? '. ' + x.u : ''))}</b></p>${x.z ? `<p>${esc(x.z)}</p>` : x.n != x.u ? `<p lang="en">${esc(x.n)}</p>` : ''}`).openOn(map); });
 function themeKey() {
   if (!S.th) return '';
   if (S.th == 'relief') return `<b>Висота, м</b><div class="ramp"></div><div class="rl"><span>0</span><span>100</span><span>200</span><span>500</span><span>2000</span></div>`;
+  if (S.th == 'prot') return '<b>Охорона природи</b><div><i style="background:#3f9b3a;border-radius:2px"></i>ПЗФ (OpenStreetMap)</div><div><i style="background:#1fa3a3;border-radius:2px"></i>Смарагдова мережа</div><span class="hint">Перелік неповний: лише південь, а Смарагдова мережа лише приморська. Натисніть на мапу, щоб побачити назву.</span>';
   const b = map.getBounds(), see = x => (x.g.type == 'Polygon' ? [x.g.coordinates] : x.g.coordinates).some(p => { const X = p[0].map(q => q[0]), Y = p[0].map(q => q[1]); return Math.max(...X) > b.getWest() && Math.min(...X) < b.getEast() && Math.max(...Y) > b.getSouth() && Math.min(...Y) < b.getNorth(); });
   const v = THEME[S.th].d.filter(x => x.u && see(x)).sort((a, b) => /^M/.test(b.c) - /^M/.test(a.c) || /причорн/i.test(b.z || '') - /причорн/i.test(a.z || '') || 0);
   return `<b>${THEME[S.th].t}</b><div class="tk">${v.map(x => `<div><i style="background:${x.h};border-radius:2px"></i><span>${esc(S.th == 'bohn' ? x.c + ' ' + x.u : x.u)}</span></div>`).join('')}</div><span class="hint">Натисніть на мапу, щоб побачити одиницю.</span>`;
@@ -199,6 +201,7 @@ function site(s) {
   const rows = [['Засновано', i.year], ['Площа', i.area_ha && i.area_ha + ' га'], ['Розташування', { village: 'село', city: 'місто' }[i.type]], ['Є курган', yes(i.kurgan)], ['Висота', i.elev_m && i.elev_m + ' м'], ['На схилі', yes(i.slope)], ['Степ у радіусі 1 км', i.steppe1km_ha && i.steppe1km_ha + ' га'],
     ['Діючі поховання', yes(i.active)], ['Догляд', five(i.care)], ['Косіння', five(i.mowing)], ['Вирубування чагарників', five(i.shrubcut)], ['Заліснення', five(i.trees)], ['Засмічення', five(i.litter)], ['Перепоховання', five(i.reburials)], ['Випас', yes(i.grazing)], ['Пожежі', yes(i.burning)],
     ...((LY.site || {})[s.c.id] ? (([v, n, b, f]) => [['Природна рослинність', v + ' (Bohn et al.)'], ['Біом', b], ['Фітогеографічний район', f]])(LY.site[s.c.id]) : []),
+    ...(((window.PROTECTED || {}).site || {})[s.c.id] || []).map((v, k) => [['ПЗФ', 'Смарагдова мережа'][k], v]),
     ['Ґрунт', i.soil], ['Гумус', i.humus && i.humus + ' %'], ['pH', i.ph]].filter(r => r[1]);
   const idx = [['IS', 'синантропізації'], ['IAp', 'апофітизації'], ['IAn', 'антропофітизації'], ['IArch', 'археофітизації'], ['IKen', 'кенофітизації'], ['IM', 'модернізації']].filter(r => i[r[0]] !== undefined);
   const sec = (k, v, n) => { const l = list(k); return l ? `<h3><span class="tag ${v}">${n}: ${s[k]}</span></h3><p class="sps">${l}</p>` : ''; };

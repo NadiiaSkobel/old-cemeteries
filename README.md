@@ -37,3 +37,4 @@ python tools/update_data.py
 
 ## Тематичні шари
 `data/layers.js`: біоми (Loidi et al. 2023, CC BY 4.0) і фітогеографічні райони (Гелюта 1989, doi.org/10.5281/zenodo.14453297, CC BY 4.0). `data/relief.jpg`: висоти (Tilezen: SRTM, GMTED2010, ETOPO1). `data/bohn.js` (необов'язковий): карта Bohn et al.; якщо файлу немає, шар просто не з'являється в меню.
+`data/protected.js`: ПЗФ (OpenStreetMap, ODbL 1.0) і приморські території Смарагдової мережі (Рада Європи / EEA через EMODnet, CC BY 4.0).
