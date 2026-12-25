@@ -35,7 +35,7 @@ const pass = (o, skip) =>
 const spSet = a => new Set(a.map(o => o.t && o.t.sp).filter(Boolean));
 
 // ---------- Мапа ----------
-const map = L.map('map', { zoomControl: false, maxZoom: 19, minZoom: 5, zoomSnap: .5, maxBounds: [[42, 18], [54, 44]] });
+const map = L.map('map', { zoomControl: false, maxZoom: 19, minZoom: 5.5, zoomSnap: .5, maxBounds: [[42, 18], [54, 44]] });
 L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 map.attributionControl.setPrefix(false).addAttribution('<a href="https://www.inaturalist.org">iNaturalist</a> · <a href="https://www.gbif.org">GBIF</a> · Natural Earth');
@@ -50,8 +50,9 @@ const land = L.layerGroup([
   gj(B.riv, { color: 'var(--riv)', weight: 1.2 }),
   gj(B.lak, { fillColor: 'var(--riv)', fillOpacity: 1, stroke: false })]);
 const border = gj(B.ua, { fill: false, color: 'var(--ink)', weight: 1.3, opacity: .7 }, svg2);
-const cities = L.layerGroup([['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Кривий Ріг', 47.91, 33.39], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1]]
-  .map(([n, a, b]) => L.marker([a, b], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'city', html: n, iconSize: null, iconAnchor: [3, 7] }) })));
+// Усі обласні центри, Сімферополь і Кривий Ріг
+const cities = L.layerGroup([['Рівне', 50.62, 26.25], ['Хмельницький', 49.42, 26.99], ['Вінниця', 49.23, 28.47], ['Тернопіль', 49.55, 25.59], ['Одеса', 46.47, 30.73], ['Миколаїв', 46.97, 32.0], ['Херсон', 46.635, 32.617], ['Київ', 50.45, 30.52], ['Сімферополь', 44.95, 34.1], ['Дніпро', 48.46, 35.04], ['Донецьк', 48, 37.8], ['Житомир', 50.25, 28.66], ['Запоріжжя', 47.84, 35.14], ['Івано-Франківськ', 48.92, 24.71], ['Кропивницький', 48.51, 32.26], ['Луганськ', 48.57, 39.31], ['Луцьк', 50.75, 25.33], ['Львів', 49.84, 24.03], ['Полтава', 49.59, 34.55], ['Суми', 50.91, 34.8], ['Ужгород', 48.62, 22.29], ['Харків', 49.99, 36.23], ['Черкаси', 49.44, 32.06], ['Чернівці', 48.29, 25.94], ['Чернігів', 51.49, 31.29], ['Кривий Ріг', 47.91, 33.39]]
+  .map(([n, a, b]) => L.marker([a, b], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'city', html: `<span>${n}</span>`, iconSize: null, iconAnchor: [3, 7] }) })));
 
 const TILE = {
   sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Знімки: Esri, Maxar, Earthstar Geographics'],
@@ -117,7 +118,7 @@ function drawMap() {
     const ll = s.c.ring.map(p => [p[1], p[0]]), tip = `${esc(s.c.name)}: ${S.met == 'sp' ? pl(s.sp, 'вид', 'види', 'видів') : MET[S.met][0].toLowerCase() + ' ' + (mt(s) || 0)}`;
     if (close) L.polygon(ll, { renderer: cv, color: online && S.base != 'map' ? '#fff' : C.ink, weight: 2, fillColor: C.iris, fillOpacity: .08 }).bindTooltip(tip, { sticky: true }).addTo(shapes);
     else {
-      const m = L.circleMarker([s.c.lat, s.c.lon], { renderer: cv, radius: 3 + 14 * Math.sqrt(mv(s) / mx), color: mv(s) ? C.bg : C[MET[S.met][2]], weight: s.i == S.cem ? 4 : 1.5, fillColor: C[MET[S.met][2]], fillOpacity: mv(s) ? .85 : 0 });
+      const m = L.circleMarker([s.c.lat, s.c.lon], { renderer: cv, radius: (3 + 14 * Math.sqrt(mv(s) / mx)) * (z < 7 ? .5 : 1), color: mv(s) ? C.bg : C[MET[S.met][2]], weight: s.i == S.cem ? 4 : 1.5, fillColor: C[MET[S.met][2]], fillOpacity: mv(s) ? .85 : 0 });
       m.bindTooltip(z >= 10 ? esc(s.c.name) : tip, { permanent: z >= 10, direction: 'right', offset: [8, 0] }).on('click', () => pick(s.i)).addTo(shapes);
     }
   }
@@ -134,13 +135,20 @@ function drawMap() {
     : dot(MET[S.met][2], MET[S.met][0]) + `<span class="hint">Більше коло: ${S.met == 'age' ? 'старіший цвинтар' : S.met == 'ha' ? 'більша площа' : 'більше видів'}</span>`;
   const was = $('leg').firstElementChild; $('leg').innerHTML = `<details${(was ? was.open : innerWidth > 860) ? ' open' : ''}><summary>Легенда</summary>${lg}</details>`;
 }
+// Підписи міст: праворуч, ліворуч, над або під точкою; якщо місця немає, лишається сама точка
+function labels() {
+  const box = [], hit = r => box.some(b => r.left < b.right + 3 && r.right > b.left - 3 && r.top < b.bottom && r.bottom > b.top);
+  cities.eachLayer(m => { const e = m.getElement(); if (!e) return;
+    const ok = ['', 'l', 't', 'b', 'no'].find(c => { e.classList.remove('l', 't', 'b', 'no'); if (c) e.classList.add(c); return c == 'no' || !hit(e.firstChild.getBoundingClientRect()); });
+    if (ok != 'no') box.push(e.firstChild.getBoundingClientRect()); });
+}
 let wasNear;
 function onZoom() {
   const n = near(), photo = online && (S.base == 'sat' || S.base == 'osm');
   $('map').classList.toggle('near', n);
   const show = (l, on) => on ? l.addTo(map) : l.remove();
   show(land, !n && !photo); show(border, !n); show(cities, !n && !photo);
-  drawMap(); wasNear = n;
+  $('map').classList.toggle('far', map.getZoom() < 6.5); labels(); drawMap(); wasNear = n;
 }
 function home() { map.fitBounds(L.latLngBounds(D.cem.map(c => [c.lat, c.lon])), { padding: [26, 26], animate: false }); }
 function zoomTo(i) { map.fitBounds(L.latLngBounds(D.cem[i].ring.map(p => [p[1], p[0]])).pad(.35), { animate: false, maxZoom: 17.5 }); }
